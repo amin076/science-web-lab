@@ -9,7 +9,7 @@ import legacyServer from "./server.js";
 import {registerSimulationSessionTools} from "./sessionTools.mjs";
 
 import {DOPPLER_WIDGET_HTML, DOPPLER_WIDGET_URI} from "./dopplerWidget.mjs";
-import {GENERIC_SIMULATION_WIDGET_HTML, GENERIC_SIMULATION_WIDGET_URI} from "./simulationWidget.mjs";
+import {GENERIC_SIMULATION_WIDGET_URI} from "./simulationWidget.mjs";
 import {
   listSimulationProfiles,
   requireSimulationProfile,
@@ -38,16 +38,16 @@ export function createServer(controlService) {
     },
   );
 
-  server.registerResource(
-    "esbiko-simulation-shell",
-    GENERIC_SIMULATION_WIDGET_URI,
+  const registerSimulationShell = (name, uri) => server.registerResource(
+    name,
+    uri,
     {mimeType: "text/html;profile=mcp-app"},
     async () => ({
       contents: [
         {
-          uri: GENERIC_SIMULATION_WIDGET_URI,
+          uri,
           mimeType: "text/html;profile=mcp-app",
-          text: GENERIC_SIMULATION_WIDGET_HTML,
+          text: readFileSync(new URL("./simulationWidget.generated.html", import.meta.url), "utf8"),
           _meta: {
             ui: {
               prefersBorder: true,
@@ -64,6 +64,9 @@ export function createServer(controlService) {
       ],
     }),
   );
+
+  registerSimulationShell("esbiko-simulation-shell", GENERIC_SIMULATION_WIDGET_URI);
+  registerSimulationShell("esbiko-simulation-shell-legacy-uri", "ui://esbiko/simulation-shell-v1.html");
 
   // SDK-based handshake diagnostic; HTML and JS built into one isolated resource.
   const diagnosticUri = "ui://esbiko/sdk-bootstrap-v2.html";

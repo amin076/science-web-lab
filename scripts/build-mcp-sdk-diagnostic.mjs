@@ -1,6 +1,7 @@
 import {build} from "esbuild";
 import {writeFile,readFile} from "node:fs/promises";
 import {resolve} from "node:path";
+import {GENERIC_SIMULATION_WIDGET_HTML} from "../functions/mcp/simulationWidget.mjs";
 
 const entry=resolve("functions/mcp/sdkDiagnostic.client.mjs");
 const output=resolve("functions/mcp/sdkDiagnostic.generated.html");
@@ -15,3 +16,21 @@ await writeFile(output,html,"utf8");
 const saved=await readFile(output,"utf8");
 if(saved.length<10000)throw new Error("Unexpectedly small app bundle");
 console.log("Bundled MCP Apps SDK diagnostic:",saved.length,"bytes");
+
+const widgetBundle = await build({
+  entryPoints: [resolve("functions/mcp/simulationWidget.client.mjs")],
+  globalName: "esbikoSimulationApp",
+  bundle: true,
+  platform: "browser",
+  format: "iife",
+  target: ["es2020"],
+  write: false,
+  minify: true,
+});
+const widgetScript = widgetBundle.outputFiles[0].text;
+const widgetHtml = GENERIC_SIMULATION_WIDGET_HTML.replace(
+  "</script>",
+  () => widgetScript + "\nesbikoSimulationApp.connectToHost(render);\n</script>",
+);
+await writeFile(resolve("functions/mcp/simulationWidget.generated.html"), widgetHtml, "utf8");
+console.log("Bundled MCP Apps simulation panel:", widgetHtml.length, "bytes");

@@ -1,7 +1,7 @@
 /* eslint-env node */
 
 export const GENERIC_SIMULATION_WIDGET_URI =
-  "ui://esbiko/simulation-shell-v1.html";
+  "ui://esbiko/simulation-shell-v2.html";
 
 export const GENERIC_SIMULATION_WIDGET_HTML = `<!doctype html>
 <html>
@@ -133,14 +133,6 @@ export const GENERIC_SIMULATION_WIDGET_HTML = `<!doctype html>
         clearInterval(window.esbikoRemoteRetry);
       }
     });
-    window.addEventListener("message", (event) => {
-      if (event.source !== window.parent) return;
-      const message = event.data;
-      if (!message || message.jsonrpc !== "2.0") return;
-      if (message.method === "ui/notifications/tool-result") {
-        render(message.params?.structuredContent);
-      }
-    }, { passive: true });
   </script>
 </body>
 </html>`;
