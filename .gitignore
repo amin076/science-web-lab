@@ -56,3 +56,5 @@ packs/
 
 # Firebase local deployment cache
 .firebase/
+
+/functions/mcp/simulationWidget.generated.html
