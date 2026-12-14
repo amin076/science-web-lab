@@ -70,20 +70,20 @@ try{
       await ready();
       assert.equal((await read()).focusTarget,"earth");
       // Navigate within the same document to verify abort handlers remove WebMCP tools.
-      await page.evaluate(()=>{
-        history.pushState({},"","/privacy");
-        window.dispatchEvent(new PopStateEvent("popstate"));
-      });
-      await page.waitForFunction(()=>!window.labTools.get_solar_system_state &&
-        !document.querySelector('[data-agent-surface="solar-system-stage"]'));
+      await page.getByRole("button",{name:"Back to Lab",exact:true}).click();
+      await page.waitForURL("**/experiments");
+      await page.locator('[data-agent-surface="solar-system-stage"]').waitFor({state:"detached"});
+      await page.waitForFunction(()=>!window.labTools.get_solar_system_state,null,{polling:100});
+      console.log(engine.name(),"React unmount and WebMCP unregister PASS");
       if(engine===chromium){
         await page.evaluate(()=>{
           const getContext=HTMLCanvasElement.prototype.getContext;
           HTMLCanvasElement.prototype.getContext=function(type,...options){
             return type==="webgl2"?null:getContext.call(this,type,...options);
           };
-          history.back();
+
         });
+        await page.goBack();
         await ready();
         assert.ok(await page.locator('[data-orbit-map="2d"]').isVisible());
         console.log("2D fallback after React unmount and remount PASS");

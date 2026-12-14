@@ -1103,9 +1103,23 @@ export default function SolarSystemSimulator({v2=false}) {
       ? speed
       : 0;
 
+  // The renderer tracks each body every frame. Publish one HUD snapshot instead
+  // of scheduling a React update for every body on every frame.
+  const latestPositions=useRef({});
+  useEffect(()=>{
+    if(!v2)return;
+    latestPositions.current={};
+    if(!has3D)return;
+    const timer=window.setInterval(()=>{
+      if(Object.keys(latestPositions.current).length)
+        setPlanetPositions({...latestPositions.current});
+    },100);
+    return ()=>window.clearInterval(timer);
+  },[v2,has3D,scaleMode]);
   const updatePos = useCallback((id, pos) => {
-    setPlanetPositions((prev) => ({ ...prev, [id]: pos }));
-  }, []);
+    if(v2)latestPositions.current[id]=pos;
+    else setPlanetPositions((prev) => ({ ...prev, [id]: pos }));
+  }, [v2]);
 
   const handleStart = useCallback(() => {
     if(remote.requested)return remote.command("play");
