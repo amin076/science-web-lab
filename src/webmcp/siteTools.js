@@ -114,6 +114,25 @@ export const WEBMCP_ENABLED_SIMULATIONS = Object.freeze([
     ],
   }),
   Object.freeze({
+    id: "astronomy.space.solar-system-v2",
+    name: "Solar System V2",
+    topic: "Astronomy and planetary motion",
+    description:
+      "Configure, focus, run, tour, record, inspect, and download the interactive 3D Solar System V2.",
+    route: "/experiments/astronomy.space.solar-system-v2/run",
+    capabilities: [
+      "state-read",
+      "configure",
+      "focus",
+      "playback",
+      "reset",
+      "cinematic-tour",
+      "video-recording",
+      "video-status",
+      "video-download",
+    ],
+  }),
+  Object.freeze({
     id: "physics.acoustics.doppler",
     name: "Doppler Effect",
     topic: "Sound waves",

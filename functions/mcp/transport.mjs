@@ -261,6 +261,7 @@ export function createServer(controlService) {
         "ChatGPT can configure speed, scale, focus, visual overlays, aspect ratio, and either a cinematic tour or a focused-target recording. " +
         "The attached MCP App asks for one direct user click before recording starts so browser media behavior remains explicit.",
       inputSchema: z.object({
+        simulationId: z.enum(["astronomy.space.solar-system", "astronomy.space.solar-system-v2"]).default("astronomy.space.solar-system"),
         storyMode: z.enum(["focus_target", "cinematic_tour"]).default("cinematic_tour"),
         durationSeconds: z.number().min(5).max(60).default(20),
         aspectRatio: z.enum(["16:9", "9:16"]).default("16:9"),
@@ -298,7 +299,7 @@ export function createServer(controlService) {
       },
     },
     async (args) => {
-      const simulationId = "astronomy.space.solar-system";
+      const simulationId = args.simulationId;
       const simulation = requireSimulationProfile(simulationId);
       const parameters = validateSimulationParameters(simulationId, {
         speed: args.speed,

@@ -1,4 +1,7 @@
 // src/simulations/subjects/astronomy/space/solar-system/SolarSystemSimulator.jsx
+import OrbitMap from "../solar-system-v2/OrbitMap";
+import {solarPositions} from "@/esbiko-physics/astronomy/solarSessionModel";
+import OrbitReadout from "../solar-system-v2/OrbitReadout";
 import React, {
   Suspense,
   useMemo,
@@ -14,7 +17,7 @@ import PlanetMoonComparison3D from "./components/panels/PlanetMoonComparison3D";
 import { readEmbeddedMcpParameters } from "@/platform/agent";
 
 import {useRemoteSimulationSession} from "@/platform/control/useRemoteSimulationSession.js";
-import {SolarSessionClock,SolarClockDriver} from "./physics/SolarSessionClock.jsx";
+import {useSolarSessionClock,SolarSessionClock,SolarClockDriver} from "./physics/SolarSessionClock.jsx";
 
 // ✅ XR (ONLY mounted after user clicks Enter AR/VR)
 import { XR, XROrigin, useXR, createXRStore } from "@react-three/xr";
@@ -280,6 +283,10 @@ function ManualCameraController({
   scaleMode,
   isTouring,
 }) {
+  const sessionClock=useSolarSessionClock();
+  const v2=sessionClock?.v2;
+  const departure=useRef(new THREE.Vector3());
+  const fromTarget=useRef(new THREE.Vector3());
   const controlsRef = useRef(null);
   const cameraAdapterRef = useRef(null);
   const appliedRemoteCameraRef = useRef(null);
@@ -300,6 +307,7 @@ function ManualCameraController({
   const getFocusDistance = useCallback(
     (targetId) => {
       if (targetId === "system") {
+        if(v2) return scale.neptune.orbitMajor*2.2;
         if (scaleMode === "realistic") return 12000;
         if (scaleMode === "semiRealistic") return 500;
         return 250;
@@ -319,7 +327,7 @@ function ManualCameraController({
 
       return Math.max(radius * multiplier, radius + minDistance);
     },
-    [scale, scaleMode],
+    [scale, scaleMode,v2],
   );
 
   const getFocusOffset = useCallback(
@@ -351,7 +359,7 @@ function ManualCameraController({
       focusTarget !== "system" &&
       targets[focusTarget]
     ) {
-      const p = targets[focusTarget];
+      const p = v2?solarPositions({scaleMode,epochDays:sessionClock.epochDays},sessionClock.current.phaseSeconds)[focusTarget]:targets[focusTarget];
 
       tempTarget.set(p[0] || 0, p[1] || 0, p[2] || 0);
 
@@ -373,7 +381,9 @@ function ManualCameraController({
       focusOffset.normalize();
       getFocusOffset(focusTarget);
       focusTransitionRef.current = 2.2;
-      shouldSnapToFocus = scaleMode === "realistic";
+      shouldSnapToFocus = !v2 && scaleMode === "realistic";
+      departure.current.copy(camera.position).sub(controls.target);
+      fromTarget.current.copy(controls.target);
       previousFocusKey.current = focusKey;
       appliedRemoteCameraRef.current = null;
       remoteCameraTweenRef.current = null;
@@ -389,7 +399,17 @@ function ManualCameraController({
         .copy(tempTarget)
         .addScaledVector(focusOffset, getFocusDistance(focusTarget));
 
-      if (shouldSnapToFocus) {
+      if (v2) {
+        // Interpolate range logarithmically so the last few kilometres remain visible.
+        focusTransitionRef.current=Math.max(0,focusTransitionRef.current-delta);
+        const t=1-focusTransitionRef.current/2.2;
+        const u=t*t*(3-2*t);
+        controls.target.lerpVectors(fromTarget.current,tempTarget,u);
+        const start=Math.max(0.01,departure.current.length());
+        const range=start*Math.pow(getFocusDistance(focusTarget)/start,u);
+        camera.position.copy(departure.current).normalize().lerp(focusOffset,u)
+          .normalize().multiplyScalar(range).add(controls.target);
+      } else if (shouldSnapToFocus) {
         camera.position.copy(desiredCameraPosition);
         focusTransitionRef.current = 0;
       } else {
@@ -853,8 +873,15 @@ function SolarSystemSceneXR({
 /* ------------------------------------------------------------------ */
 /* MAIN COMPONENT */
 /* ------------------------------------------------------------------ */
-export default function SolarSystemSimulator() {
+export default function SolarSystemSimulator({v2=false}) {
+  const simulationId=v2?"astronomy.space.solar-system-v2":"astronomy.space.solar-system";
   const isMobile = useMediaQuery("(max-width: 1023px)");
+  const [has3D]=useState(()=>{
+    if(!v2)return true;
+    const gl=document.createElement("canvas").getContext("webgl2");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return !!gl;
+  });
   const initialMcpRef = useRef(null);
   const initialVideoRequestRef = useRef(null);
   const threeCanvasRef = useRef(null);
@@ -867,8 +894,9 @@ export default function SolarSystemSimulator() {
 
   if (!initialMcpRef.current) {
     initialMcpRef.current = readEmbeddedMcpParameters(
-      "astronomy.space.solar-system",
+      simulationId,
       {
+        ...(v2?{epochDays:0}:{}),
         speed: 1,
         scaleMode: "educational",
         focusTarget: "system",
@@ -888,6 +916,10 @@ export default function SolarSystemSimulator() {
   const initialMcp = initialMcpRef.current;
   const embeddedVideoRequest = initialVideoRequestRef.current;
   const [isSimulating, setIsSimulating] = useState(true);
+  const [epochDays,setEpochDays]=useState(initialMcp.values.epochDays??0);
+  solarClock.v2=v2;
+  solarClock.running=isSimulating;
+  solarClock.epochDays=v2?epochDays:undefined;
   const [speed, setSpeed] = useState(initialMcp.values.speed);
 
   const [showTrails, setShowTrails] = useState(initialMcp.values.showTrails);
@@ -896,6 +928,7 @@ export default function SolarSystemSimulator() {
   const [showStars, setShowStars] = useState(initialMcp.values.showStars);
   const [showLabels, setShowLabels] = useState(initialMcp.values.showLabels);
   const [focusTarget, setFocusTarget] = useState(initialMcp.values.focusTarget);
+  solarClock.focus=focusTarget;
   const [focusRequestId, setFocusRequestId] = useState(0);
   const [scaleMode, setScaleMode] = useState(initialMcp.values.scaleMode);
 
@@ -924,7 +957,7 @@ export default function SolarSystemSimulator() {
 
   const remote=useRemoteSimulationSession(snapshot=>{
     const p=snapshot.parameters;
-    const setters={speed:setSpeed,scaleMode:setScaleMode,focusTarget:setFocusTarget,showTrails:setShowTrails,
+    const setters={epochDays:setEpochDays,speed:setSpeed,scaleMode:setScaleMode,focusTarget:setFocusTarget,showTrails:setShowTrails,
       showOrbits:setShowOrbits,showAxis:setShowAxis,showStars:setShowStars,showLabels:setShowLabels};
     Object.entries(p).forEach(([key,value])=>setters[key]?.(value));
     solarClock.current={elapsedSeconds:snapshot.state.elapsedSeconds,phaseSeconds:snapshot.state.phaseSeconds};
@@ -1007,7 +1040,8 @@ export default function SolarSystemSimulator() {
   }, []);
 
   runtimeStateRef.current = {
-    simulationId: "astronomy.space.solar-system",
+    simulationId,
+    ...(v2?{epochDays}:{}),
     running: isSimulating,
     speed,
     scaleMode,
@@ -1026,6 +1060,7 @@ export default function SolarSystemSimulator() {
   const getSolarState = useCallback(
     () => ({
       ...runtimeStateRef.current,
+      elapsedSeconds:solarClock.current.elapsedSeconds,phaseSeconds:solarClock.current.phaseSeconds,
       video: videoRecorderRef.current?.getStatus?.() || videoStatus,
     }),
     [videoStatus],
@@ -1033,6 +1068,10 @@ export default function SolarSystemSimulator() {
 
   const applySolarParameters = useCallback(
     (input = {}) => {
+      if (v2 && input.epochDays !== undefined) {
+        if(!Number.isFinite(input.epochDays)||Math.abs(input.epochDays)>36525)throw Error("Invalid model epoch");
+        setEpochDays(input.epochDays);
+      }
       if (input.speed !== undefined) setSpeed(input.speed);
       if (input.scaleMode !== undefined) setScaleMode(input.scaleMode);
       if (input.focusTarget !== undefined) handleFocusTarget(input.focusTarget);
@@ -1052,7 +1091,7 @@ export default function SolarSystemSimulator() {
         ...input,
       };
     },
-    [handleFocusTarget],
+    [handleFocusTarget,v2],
   );
 
   const configureSolarSystem=useCallback(input=>remote.requested
@@ -1080,6 +1119,7 @@ export default function SolarSystemSimulator() {
 
   const handlePause = useCallback(() => {
     if(remote.requested)return remote.command("pause");
+    solarClock.running=false;
     setIsSimulating(false);
     runtimeStateRef.current = {
       ...runtimeStateRef.current,
@@ -1090,8 +1130,10 @@ export default function SolarSystemSimulator() {
 
   const handleReset = useCallback(() => {
     if(remote.requested)return remote.command("reset");
+    solarClock.running=false;
     solarClock.current={elapsedSeconds:0,phaseSeconds:0};
     setIsSimulating(false);
+    setEpochDays(0);
     setSpeed(1);
     setScaleMode("educational");
     setShowTrails(true);
@@ -1106,6 +1148,7 @@ export default function SolarSystemSimulator() {
     runtimeStateRef.current = {
       ...runtimeStateRef.current,
       running: false,
+      ...(v2?{epochDays:0,elapsedSeconds:0,phaseSeconds:0}:{}),
       speed: 1,
       scaleMode: "educational",
       focusTarget: "system",
@@ -1260,6 +1303,7 @@ export default function SolarSystemSimulator() {
   }, [getSolarState,remote.requested,remote.command]);
 
   const webMcpStatus = useSolarSystemWebMcp({
+    v2,
     cameraCommand: (command) => {
       if (!cameraApiRef.current) throw new Error("Camera controller is not ready");
       if (runtimeStateRef.current?.isTouring) throw new Error("Stop cinematic tour before controlling camera");
@@ -1344,9 +1388,15 @@ export default function SolarSystemSimulator() {
         </div>
       )}
 
+      {v2 && !isTouring && <OrbitReadout focus={focusTarget} epochDays={epochDays}
+        days={epochDays+solarClock.current.phaseSeconds}
+        onEpoch={remoteSet("epochDays",setEpochDays)}/>}
       {/* 3D Canvas */}
       <div className="absolute inset-0 z-0">
-        <Canvas
+        {!has3D?<OrbitMap canvas={threeCanvasRef} clock={solarClock} remote={remote.requested}
+          running={isSimulating} speed={effectiveSpeed} scaleMode={scaleMode} epochDays={epochDays}
+          focus={focusTarget} showLabels={showLabels} showOrbits={showOrbits} onPositions={setPlanetPositions}/>:<Canvas
+          dpr={v2?[1,isMobile?1.25:1.75]:[1,2]}
           shadows
           gl={{ preserveDrawingBuffer: true, antialias: true }}
           onCreated={({ gl }) => {
@@ -1358,11 +1408,11 @@ export default function SolarSystemSimulator() {
           <SolarClockDriver clock={solarClock} remote={remote.requested} running={isSimulating} speed={effectiveSpeed}/>
           <Suspense fallback={null}>
             <color attach="background" args={["#050510"]} />
-            <ambientLight intensity={0.05} />
+            <ambientLight intensity={v2?0.19:0.05} />
             <pointLight
               position={[0, 0, 0]}
               intensity={2.5}
-              color="#ffaa00"
+              color={v2?"#fff4e3":"#ffaa00"}
               decay={0}
               distance={10_000_000}
             />
@@ -1413,7 +1463,7 @@ export default function SolarSystemSimulator() {
             </XR>}
           </Suspense>
           </SolarSessionClock.Provider>
-        </Canvas>
+        </Canvas>}
       </div>
 
       {/* HUD (Responsive) */}
@@ -1434,16 +1484,16 @@ export default function SolarSystemSimulator() {
       {/* TOP BAR (Responsive) */}
       <div
         className={`pointer-events-none relative z-30 ${
-          isMobile ? "pt-2 px-2" : "p-4 pt-6"
+          v2?"pl-16 pr-2 pt-2 lg:pt-6":isMobile ? "pt-2 px-2" : "p-4 pt-6"
         }`}
       >
         <div
           className={`pointer-events-auto border border-white/10 bg-white/5 backdrop-blur-md ${
-            isMobile ? "rounded-2xl px-3 py-2" : "rounded-2xl px-4 py-3"
+            v2&&isMobile?"rounded-2xl p-1":isMobile ? "rounded-2xl px-3 py-2" : "rounded-2xl px-4 py-3"
           }`}
         >
           <div
-            className={`${isMobile ? "flex items-center justify-between gap-2" : "flex flex-col sm:flex-row items-center justify-between gap-3"}`}
+            className={`${v2&&isMobile?"flex flex-wrap items-center justify-between gap-1":isMobile ? "flex items-center justify-between gap-2" : "flex flex-col sm:flex-row items-center justify-between gap-3"}`}
           >
             {/* Left controls */}
             <PlaybackControls
@@ -1455,7 +1505,7 @@ export default function SolarSystemSimulator() {
             />
 
             {/* Desktop XR controls */}
-            {!isMobile && (
+            {has3D && !isMobile && (
               <XRButtons
                 onEnterAR={enterAR}
                 onEnterVR={enterVR}
@@ -1477,12 +1527,12 @@ export default function SolarSystemSimulator() {
             />
 
             {/* Right */}
-            <button
+            {has3D && <button
               type="button"
               aria-label={isTouring ? "Stop cinematic tour" : "Start cinematic tour"}
               data-agent-action={isTouring ? "stop-tour" : "start-tour"}
               onClick={handleToggleTour}
-              className={`rounded-xl font-bold transition-all shadow-lg flex items-center gap-2 active:scale-95 ${
+              className={`min-h-11 min-w-11 rounded-xl font-bold transition-all shadow-lg flex items-center gap-2 active:scale-95 ${
                 isMobile ? "px-3 py-2 text-xs" : "px-5 py-2 text-sm"
               } ${
                 isTouring
@@ -1495,9 +1545,9 @@ export default function SolarSystemSimulator() {
                   ? "Stop"
                   : "Stop Tour"
                 : isMobile
-                  ? "🎬 Tour"
+                  ? v2?"🎬":"🎬 Tour"
                   : "🎬 Start Cinematic Tour"}
-            </button>
+            </button>}
 
             {/* Mobile: open controls */}
             {isMobile && (
@@ -1506,7 +1556,7 @@ export default function SolarSystemSimulator() {
                 aria-label="Open Solar System controls"
                 data-agent-action="open-controls"
                 onClick={() => setControlsOpen(true)}
-                className="ml-1 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-semibold active:scale-95"
+                className="min-h-11 min-w-11 px-2 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-semibold active:scale-95"
                 title="Open controls"
               >
                 ☰

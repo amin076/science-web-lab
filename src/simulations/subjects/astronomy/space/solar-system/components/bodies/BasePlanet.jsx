@@ -1,4 +1,5 @@
 // src/simulations/subjects/astronomy/space/solar-system/components/bodies/BasePlanet.jsx
+import EarthLayers from "../../../solar-system-v2/EarthLayers";
 import React, { useRef, useState, useEffect } from "react";
 import {solarPlanetPosition} from "@/esbiko-physics/astronomy/solarSessionModel.js";
 import {useSolarSessionClock} from "../../physics/SolarSessionClock.jsx";
@@ -39,7 +40,7 @@ export default function BasePlanet({
   // Clear trails when orbit changes
   useEffect(() => {
     setTrailPoints([]);
-  }, [data?.orbitMajor, data?.orbitMinor, data?.focusOffset]);
+  }, [data?.orbitMajor, data?.orbitMinor, data?.focusOffset,sessionClock?.epochDays]);
 
   useFrame(({ clock }, delta) => {
     if (!data) return;
@@ -61,7 +62,7 @@ export default function BasePlanet({
     }
 
     const phase=sessionClock?sessionClock.current.phaseSeconds:clock.getElapsedTime()*speed;
-    const [x,,z]=solarPlanetPosition(data,phase);
+    const [x,,z]=solarPlanetPosition(data,phase,sessionClock?.epochDays);
 
     groupRef.current.position.set(x, 0, z);
 
@@ -95,7 +96,8 @@ export default function BasePlanet({
     // --- Spin ---
     if (spinRef.current) {
       const rotationPeriod = data.rotation || 1;
-      spinRef.current.rotation.y += 0.01 * (1 / rotationPeriod) * speed;
+      if(sessionClock?.v2)spinRef.current.rotation.y=(sessionClock.epochDays+phase)*2*Math.PI/rotationPeriod;
+      else spinRef.current.rotation.y += 0.01 * (1 / rotationPeriod) * speed;
     }
   });
 
@@ -121,6 +123,7 @@ export default function BasePlanet({
                   />
                 </mesh>
 
+                {sessionClock?.v2 && name==="Earth" && <EarthLayers radius={data.radius} clock={sessionClock}/>}
                 {/* Atmosphere Glow */}
                 {data.atmosphereColor && (
                   <mesh scale={[1.02, 1.02, 1.02]}>
@@ -142,7 +145,7 @@ export default function BasePlanet({
               </group>
 
               {/* Label */}
-              {showLabels && (
+              {showLabels && (!sessionClock?.v2 || sessionClock.focus===name.toLowerCase() || (sessionClock.focus==="system" && data.year>=4333)) && (
                 <PlanetLabel
                   name={name}
                   radius={data.radius}

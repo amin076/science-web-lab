@@ -131,12 +131,31 @@ jobs:
           node scripts/test-model-sessions.mjs
           node scripts/test-fractals-standard.mjs
 
-      - name: Verify six rendered session bridges
+      - name: Verify rendered session bridges
         run: |
           npx playwright install --with-deps chromium
           node scripts/test-session-bridges.mjs
           node scripts/test-regular-polygons-browser.mjs
           node scripts/test-fractals-browser.mjs
+
+      - name: Verify Solar System V2 before any Firebase deployment
+        env:
+          SOLAR_V2: "1"
+          VITE_FIREBASE_API_KEY: test-only-not-a-credential
+          VITE_FIREBASE_PROJECT_ID: demo-esbiko
+          VITE_FIREBASE_AUTH_DOMAIN: demo-esbiko.firebaseapp.com
+          VITE_FIREBASE_APP_ID: "1:123:web:test"
+        run: |
+          npx playwright install --with-deps firefox webkit
+          node scripts/test-solar-v2.mjs
+          node scripts/test-webmcp.mjs
+          node scripts/test-simulation-agent-contract.mjs
+          node scripts/test-platform-api.mjs
+          npm run build
+          npm run preview -- --port 4173 --host 127.0.0.1 &
+          trap 'kill $!' EXIT
+          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:4173/ >/dev/null
+          node scripts/test-solar-system-complete.mjs
 
       - name: Write Firebase service account
         env:
@@ -149,7 +168,7 @@ jobs:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-service-account.json
         run: npx firebase-tools@latest deploy --only functions:mcp,functions:platformApi,functions:simulationControlApi --project sience-web-app --non-interactive
 
-      - name: Verify all six live MCP and HTTP session adapters
+      - name: Verify live MCP and HTTP session adapters
         run: |
           node scripts/test-control-storage-live.mjs
           node scripts/test-control-api-live.mjs

@@ -65,6 +65,11 @@ try{
     assert.ok(!tool.inputSchema.properties.action,"No MCP tool may accept an operation selector");
   }
   for(const name of Object.values(SESSION_ACTION_TO_TOOL))assert.ok(tools.some(tool=>tool.name===name),name);
+  for(const simulationId of ["astronomy.space.solar-system","astronomy.space.solar-system-v2"]){
+    const video=await call("prepare_solar_system_video",{simulationId,focusTarget:"saturn"});
+    assert.equal(video.simulation.id,simulationId);
+    assert.equal(video.requiresUserGesture,true);
+  }
   const schema=await call("get_simulation_control_schema",{simulationId:id});
   assert.equal(schema.capabilities.commands,undefined);
   assert.ok(schema.capabilities.tools.every(name=>tools.some(tool=>tool.name===name)));

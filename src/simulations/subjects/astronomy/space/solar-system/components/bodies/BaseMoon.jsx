@@ -1,4 +1,5 @@
 import React, { useRef } from "react";
+import PlanetLabel from "../labels/PlanetLabel";
 import { useFrame, useLoader } from "@react-three/fiber";
 import { TextureLoader } from "three";
 import { Billboard, Text, Line } from "@react-three/drei";
@@ -38,7 +39,7 @@ export default function BaseMoon({
     if (!data) return;
 
     const phase=sessionClock?sessionClock.current.phaseSeconds:clock.getElapsedTime()*speed;
-    const [x,,z]=solarMoonPosition(data,phase);
+    const [x,,z]=solarMoonPosition(data,sessionClock?.v2?sessionClock.epochDays+phase:phase);
 
     if (groupRef.current) {
       // Set local position
@@ -106,6 +107,7 @@ export default function BaseMoon({
       )}
 
       <group ref={groupRef}>
+        {showLabels && sessionClock?.v2 && sessionClock.focus===name.toLowerCase() && <PlanetLabel name={name} radius={data.radius}/>}
         <group ref={spinRef}>
           <mesh>
             <sphereGeometry args={[data.radius, 16, 16]} />
@@ -121,7 +123,7 @@ export default function BaseMoon({
       </group>
 
       {/* Fixed moon label: anchored to the moon's orbit instead of the moving moon. */}
-      {showLabels && (
+      {showLabels && !sessionClock?.v2 && (
         <Billboard position={labelPosition}>
           <Text
             fontSize={labelSize}

@@ -26,7 +26,7 @@ function discoverThreeCameraIds(catalog) {
   const reStandard=/"id":"([^"]+)"[^\n]*?load:\s*\(\)\s*=>\s*import\(["']@\/simulations\/subjects\/([^"']+)/g;
   for(const match of standard.matchAll(reStandard)) refs.set(match[1],match[2]);
   const supported = catalog.filter(sim => {
-    if (sim.id==="physics.mechanics.gearbox-differential-3d" || sim.id==="astronomy.space.solar-system") return false;
+    if (sim.id==="physics.mechanics.gearbox-differential-3d" || sim.id==="astronomy.space.solar-system" || sim.id==="astronomy.space.solar-system-v2") return false;
     const folder=refs.get(sim.id);
     if (!folder) return false;
     const dir=path.join(base,folder).replaceAll("\\","/");

@@ -21,6 +21,7 @@ const cases=[
   ["physics.mechanics.compound-pendulum",{paneCount:2,p1_rodCount:2,p2_rodCount:2},{p2_initialAngleDeg1:155.2},"compound"],
   ["physics.mechanics.html-reference-projectile",{velocityXMps:10},{velocityXMps:12},"html"],
   ["physics.mechanics.simple-pendulum",{lengthM:1.5,entryAngle:25},{lengthM:1.7},"pendulum"],
+  ["astronomy.space.solar-system-v2",{speed:30,epochDays:50,showLabels:false,showAxis:false},{focusTarget:"earth",speed:20},"solar"],
   ["astronomy.space.solar-system",{speed:30,showLabels:false,showAxis:false},{focusTarget:"earth",speed:20},"solar"],
 ];
 try{
@@ -29,6 +30,7 @@ try{
     let doc=adapter.create(initial),writes=0,reads=0;
     const sessionId="a1111111-b222-4333-8444-c55555555555",token="a".repeat(64);
     const page=await browser.newPage({viewport:{width:1100,height:850}});
+    await page.route("**/*",route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
     const errors=[],warnings=[];page.on("pageerror",e=>errors.push(e.stack));page.on("requestfailed",r=>warnings.push("REQUESTFAIL "+r.url()+" "+r.failure()?.errorText));page.on("console",m=>{if(["warning","error"].includes(m.type()))warnings.push(m.text())});
     await page.addInitScript(()=>{
       window.__testTools={};Object.defineProperty(document,"modelContext",{configurable:true,value:{
@@ -124,7 +126,7 @@ try{
     assert.ok(!(await page.locator("body").innerText()).includes(token));
     assert.deepEqual(errors,[],id+" browser errors");
     fs.mkdirSync("artifacts/session-bridges",{recursive:true});
-    await page.screenshot({path:"artifacts/session-bridges/"+kind+".png"});
+    await page.screenshot({path:"artifacts/session-bridges/"+id+".png"});
     console.log(id+": real MCP shell -> private session -> renderer parameters/time/physics PASS");
     await page.close();
   }

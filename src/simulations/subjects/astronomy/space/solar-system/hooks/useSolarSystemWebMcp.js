@@ -24,6 +24,7 @@ export function useSolarSystemWebMcp(actions) {
 
     const controller = new AbortController();
     const tools = createSolarSystemWebMcpTools({
+      v2: actionsRef.current.v2,
       getState: (...args) => actionsRef.current.getState(...args),
       configure: (...args) => actionsRef.current.configure(...args),
       setPlayback: (...args) => actionsRef.current.setPlayback(...args),

@@ -46,4 +46,15 @@ export const astronomyExperiments = [
     demo: true,
     engine: "3d",
   },
+  {
+    id: "astronomy.space.solar-system-v2",
+    domain: "astronomy",
+    topic: "space",
+    name: "Solar System V2",
+    desc: "Explore Keplerian orbits, travel between planets and inspect orbital speeds.",
+    Icon: PublicIcon,
+    gradient: "linear-gradient(135deg, #036986, #142654)",
+    demo: true,
+    engine: "3d",
+  },
 ];

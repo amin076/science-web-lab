@@ -3,9 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright";
 
+const solarId=process.env.SOLAR_V2==="1"?"astronomy.space.solar-system-v2":"astronomy.space.solar-system";
 const baseUrl = process.env.ESBIKO_TEST_BASE_URL || "http://127.0.0.1:4173";
 const embeddedPath =
-  "/experiments/astronomy.space.solar-system/run" +
+  `/experiments/${solarId}/run` +
   "?embed=mcp-app" +
   "&mcp.speed=5" +
   "&mcp.scaleMode=educational" +
@@ -23,12 +24,17 @@ const viewports = [
   { width: 1280, height: 720 },
 ];
 
+async function localPage(options){
+  const page=await browser.newPage({...options,serviceWorkers:"block"});
+  await page.route("**/*",route=>new URL(route.request().url()).origin===new URL(baseUrl).origin?route.continue():route.abort());
+  return page;
+}
 const screenshotDir = path.resolve("artifacts/solar-system-complete");
 fs.mkdirSync(screenshotDir, { recursive: true });
 
 const browser = await chromium.launch({
   headless: true,
-  args: ["--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+  args: ["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
 });
 
 function filteredErrors(messages) {
@@ -43,7 +49,7 @@ function filteredErrors(messages) {
 
 try {
   for (const viewport of viewports) {
-    const page = await browser.newPage({ viewport });
+    const page = await localPage({ viewport });
     const pageErrors = [];
     const consoleErrors = [];
 
@@ -150,7 +156,7 @@ try {
   }
 
   // Exercise the real mounted R3F camera through its registered browser WebMCP tool.
-  const cameraPage = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const cameraPage = await localPage({ viewport: { width: 1280, height: 720 } });
   await cameraPage.addInitScript(() => {
     window.__esbikoCameraTools = {};
     Object.defineProperty(document, "modelContext", {
@@ -161,6 +167,7 @@ try {
   await cameraPage.goto(baseUrl + embeddedPath, { waitUntil: "domcontentloaded", timeout: 60_000 });
   await cameraPage.waitForFunction(() => !!window.__esbikoCameraTools?.control_solar_system_camera,
     { timeout: 30_000 });
+  await cameraPage.waitForFunction(async()=>JSON.parse(await window.__esbikoCameraTools.get_solar_system_state.execute({})).data?.positions?.earth);
   await cameraPage.waitForTimeout(3000);
   const cameraResult = await cameraPage.evaluate(async () => {
     const tool = window.__esbikoCameraTools.control_solar_system_camera;
@@ -180,11 +187,11 @@ try {
   await cameraPage.screenshot({ path: path.join(screenshotDir, "agent-camera-zoom.png") });
   await cameraPage.close();
 
-  const portraitPage = await browser.newPage({
+  const portraitPage = await localPage({
     viewport: { width: 390, height: 844 },
   });
   await portraitPage.goto(
-    baseUrl + "/experiments/astronomy.space.solar-system/run",
+    baseUrl + `/experiments/${solarId}/run`,
     { waitUntil: "domcontentloaded", timeout: 60_000 },
   );
   await portraitPage
@@ -201,7 +208,7 @@ try {
   console.log("SOLAR NORMAL PORTRAIT PASS 390x844");
   await portraitPage.close();
 
-  const videoPage = await browser.newPage({
+  const videoPage = await localPage({
     viewport: { width: 600, height: 600 },
   });
   const videoPath =

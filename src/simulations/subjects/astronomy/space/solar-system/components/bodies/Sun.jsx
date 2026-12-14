@@ -1,4 +1,8 @@
 // src/simulations/subjects/astronomy/space/solar-system/components/bodies/Sun.jsx
+import Corona from "../../../solar-system-v2/Corona";
+import {useSolarSessionClock} from "../../physics/SolarSessionClock";
+import PlanetLabel from "../labels/PlanetLabel";
+import SharedRotationAxis from "../labels/SharedRotationAxis";
 import React, { useRef } from "react";
 import { useFrame, useLoader } from "@react-three/fiber";
 import { TextureLoader } from "three";
@@ -12,13 +16,14 @@ export default function Sun({
   showAxis = true,
   showLabels = true,
 }) {
+  const session=useSolarSessionClock();
   const meshRef = useRef();
 
   const sunTexture = useLoader(TextureLoader, "/textures/sun.jpg");
 
   useFrame(({ clock }) => {
     if (meshRef.current) {
-      const currentTime = clock.getElapsedTime() * speed;
+      const currentTime = session?.v2?session.current.phaseSeconds+session.epochDays:clock.getElapsedTime() * speed;
       const rotationProgress = (currentTime / rotationPeriod) * Math.PI * 2;
       meshRef.current.rotation.y = rotationProgress;
     }
@@ -38,7 +43,8 @@ export default function Sun({
   return (
     <group>
       {/* محور چرخش خورشید */}
-      {showAxis && <SunRotationAxis sunRadius={radius} />}
+      {session?.v2 && <Corona radius={radius} clock={session}/>}
+      {showAxis && (session?.v2?<SharedRotationAxis radius={radius} tilt={7.25}/>:<SunRotationAxis sunRadius={radius} />)}
 
       <mesh ref={meshRef}>
         <sphereGeometry args={[radius, 64, 64]} />
@@ -98,7 +104,8 @@ export default function Sun({
         <meshBasicMaterial color="#FFD700" transparent opacity={0.1} />
       </mesh>
 
-      {showLabels && <Text
+      {showLabels && session?.v2 && ["system","sun"].includes(session.focus) && <PlanetLabel name="Sun" radius={radius}/> }
+      {showLabels && !session?.v2 && <Text
         position={[0, -radius * 1.4, 0]}
         fontSize={Math.max(radius * 0.15, 0.1)}
         color="white"

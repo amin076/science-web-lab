@@ -828,6 +828,53 @@ export const simulationAgentManifest = Object.freeze({
     },
   }),
 
+  "astronomy.space.solar-system-v2": Object.freeze({
+    adapterVersion: "solar-system-adapter.v2",
+    actions: ["open", "configure", "readState", "play", "pause", "reset", "record", "export"],
+    tools: ["open_science_simulation", "prepare_solar_system_video"],
+    video: true,
+    exportable: true,
+    parameterSchema: {
+      type: "object",
+      properties: {
+        epochDays: { type: "number", minimum: -36525, maximum: 36525 },
+        speed: { type: "number", minimum: 0, maximum: 30 },
+        scaleMode: {
+          type: "string",
+          enum: ["educational", "semiRealistic", "realistic"],
+        },
+        focusTarget: {
+          type: "string",
+          enum: ["system", "sun", "mercury", "venus", "earth", "moon", "mars", "jupiter", "saturn", "uranus", "neptune"],
+        },
+        showTrails: { type: "boolean" },
+        showOrbits: { type: "boolean" },
+        showAxis: { type: "boolean" },
+        showStars: { type: "boolean" },
+        showLabels: { type: "boolean" },
+      },
+      additionalProperties: false,
+    },
+    stateSchema: {
+      type: "object",
+      required: ["running", "speed", "scaleMode", "focusTarget", "isTouring"],
+      properties: {
+        running: { type: "boolean" },
+        epochDays: { type: "number", minimum: -36525, maximum: 36525 },
+        speed: { type: "number" },
+        scaleMode: { type: "string" },
+        focusTarget: { type: "string" },
+        showTrails: { type: "boolean" },
+        showOrbits: { type: "boolean" },
+        showAxis: { type: "boolean" },
+        showStars: { type: "boolean" },
+        showLabels: { type: "boolean" },
+        isTouring: { type: "boolean" },
+        video: { type: "object" },
+      },
+    },
+  }),
+
   "physics.waves.multi-source-interference": Object.freeze({
     adapterVersion: "multi-source-interference-adapter.v1",
     actions: ["open", "configure", "readState", "play", "pause", "reset", "record", "export"],

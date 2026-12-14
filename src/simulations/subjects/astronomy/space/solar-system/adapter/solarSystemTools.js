@@ -59,6 +59,7 @@ export function createSolarSystemWebMcpTools(actions) {
       inputSchema: {
         type: "object",
         properties: {
+          ...(actions.v2?{epochDays:{type:"number",minimum:-36525,maximum:36525}}:{}),
           speed: { type: "number", minimum: 0, maximum: 30 },
           scaleMode: { type: "string", enum: SOLAR_SCALE_MODES },
           focusTarget: { type: "string", enum: SOLAR_FOCUS_TARGETS },
