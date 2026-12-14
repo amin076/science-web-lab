@@ -24,7 +24,7 @@ on:
 
 jobs:
   multi-source:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
       VITE_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
