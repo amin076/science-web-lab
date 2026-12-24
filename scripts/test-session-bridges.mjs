@@ -131,3 +131,10 @@ try{
     await page.close();
   }
 }finally{await browser.close();await vite.close();}
+
+// CI builds the SDK resource before this suite. Exercise its actual host bridge
+// in a fresh module graph so the storage fixture never touches the Vite tests.
+if(fs.existsSync("functions/mcp/simulationWidget.generated.html")){
+  const {execFileSync}=await import("node:child_process");
+  execFileSync(process.execPath,["scripts/test-inline-spring.mjs"],{stdio:"inherit"});
+}

@@ -11,8 +11,8 @@ const profiles=listSimulationProfiles(),checks=[];
 assert.equal(profiles.length,40);
 assert.equal(new Set(profiles.map(p=>p.id)).size,profiles.length);
 assert(!profiles.some(p=>p.id.includes("gearbox")));
-assert.equal(profiles.filter(p=>p.sessionMode==="model").length,11);
-assert.equal(profiles.filter(p=>p.sessionMode==="browser-model").length,29);
+assert.equal(profiles.filter(p=>p.sessionMode==="model").length,12);
+assert.equal(profiles.filter(p=>p.sessionMode==="browser-model").length,28);
 for(const p of profiles){
   const {id}=p,spec=liveSpecs[id];
   const descriptor=service.getControlDescriptor(id);
@@ -68,6 +68,6 @@ for(const p of profiles){
   await assert.rejects(read(),{code:"SESSION_NOT_FOUND"});
   checks.push({id,commands:descriptor.commands,mutations:attempts,fields:Object.keys(descriptor.schema.properties).length});
 }
-assert.equal(checks.length,29);
+assert.equal(checks.length,28);
 if(process.argv[2])writeFileSync(process.argv[2],JSON.stringify(checks,null,2));
 console.log("Browser model service checks PASS",checks.length,"sessions",checks.reduce((n,c)=>n+c.mutations.length,0),"mutations plus duplicate retries");

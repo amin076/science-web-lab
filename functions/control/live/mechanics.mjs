@@ -77,13 +77,6 @@ export const mechanics = {
     playback: true, advance: true,
     notes: "SI and degrees. Physical inputs restart the flight. speed scales playback. Advance uses simulation seconds and stops at impact. Optional spherical quadratic drag. Touchdown velocity precedes impact. Reset restores defaults.",
   },
-  "physics.mechanics.spring-mass": {
-    probe: { k: 30 },
-    keys: ["k", "mass", "displacement", "velocity", "damping"],
-    playback: true, advance: true,
-    properties: { showTrails: flag, showVectors: flag, showInfo: flag },
-    notes: "Mass kg, k N/m, displacement m, velocity m/s, damping N s/m. Displacement and velocity are current state; editing them also updates reset values.",
-  },
 };
 
 for (const spec of Object.values(mechanics)) {

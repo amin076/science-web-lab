@@ -9,6 +9,12 @@ For each lab, call `list_science_simulations` and `get_simulation_control_schema
 
 Use `expectedRevision` for changes and a consistent `requestId` when offered. Poll with a short delay and a bounded timeout. If a read shows a different revision, reconcile it before sending another change. A hidden or unloaded view can leave delivery pending. Reopen the panel if it becomes stale (30 seconds) and surface any failure. Never substitute the requested values for a measurement. A new session creates an independent experiment. Close it when the user is finished.
 
+## Spring panel in chat
+
+The spring uses a server clock. Its exact solution uses displacement from equilibrium with the positive axis down. The server returns an initial snapshot with the session. The bundled v3 panel draws it without loading the lab website. Existing v1 and v2 resource requests also receive the updated bundle. Clients that cache the old resource may require a tool refresh. Older browser-only spring sessions cannot be resumed with this model version.
+
+Play enables the running flag. Send explicit advances of at most two seconds each, pause, and read the resulting revision. This works even when the chat host exposes tools without rendering an app. In an interactive host, the panel reads through the MCP Apps bridge, refreshes periodically while visible, and stops automatic reads after inactivity or repeated errors. Sync reads again. The Run and step buttons commit one bounded interval per click. Animation replays a completed interval. A standalone preview has no session.
+
 ## Example sequence
 
 1. Create a visible session for `physics.mechanics.spring-mass`. Wait for revision 0.
@@ -25,9 +31,14 @@ The browser model log holds at most 80 changes. A supported advance is at most t
 From the repository root with the project and Functions dependencies installed, run the model service tests and build the site. Serve the build with SPA fallback on loopback and point BASE_URL at it. Use Chromium with the Playwright version from the project. Run the two browser suites in separate processes and output directories.
 
 ```sh
+node scripts/test-spring-session.mjs
+# With the same Functions dev dependencies as the deployment job
+node scripts/build-mcp-sdk-diagnostic.mjs
+node scripts/test-inline-spring.mjs
 node scripts/test-browser-model-contract.mjs
 node scripts/test-session-recovery.mjs
 npm run build
+BASE_URL=http://127.0.0.1:4173 LAB_OUTPUT=artifacts/spring LAB_SPRING=1 node scripts/test-live-native-browser.mjs
 BASE_URL=http://127.0.0.1:4173 LAB_OUTPUT=artifacts/browser node scripts/test-live-native-browser.mjs
 BASE_URL=http://127.0.0.1:4173 LAB_OUTPUT=artifacts/numeric LAB_NUMERICAL=1 node scripts/test-live-native-browser.mjs
 ```

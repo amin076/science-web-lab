@@ -1,4 +1,4 @@
-// Offline acceptance for the original checkpoint-backed adapters. A successful
+// Offline acceptance for the checkpoint-backed adapters. A successful
 // read means model state was restored, not that any browser rendered it.
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
@@ -9,6 +9,7 @@ import {encodeControlCheckpoint,decodeControlCheckpoint} from "../functions/cont
 const patches={
   "coulomb-law-3d":{q2:2,x2:1},
   "two-body-gravity":{m1:200,x2:8},
+  "spring-mass":{mass:2,k:30},
   "simple-pendulum":{lengthM:1},
   "compound-pendulum":{p1_lengthM1:1.45},
   "html-reference-projectile":{velocityXMps:19},
@@ -37,7 +38,7 @@ function checkNumbers(x){
 const close=(actual,target)=>assert.ok(Math.abs(actual-target)<1e-8,actual+" != "+target);
 const sessions=listSimulationControlAdapters().filter(({id,adapterVersion})=>
   Object.hasOwn(patches,id.split(".").at(-1)) || adapterVersion==="esbiko-universal-three-camera.v1");
-assert.equal(sessions.length,11,"All original checkpoint engines are required");
+assert.equal(sessions.length,12,"All checkpoint engines are required");
 // Camera-only sessions have been upgraded to native models. Preserve camera
 // replay and validation coverage against the upgraded adapters.
 const upgraded=listSimulationControlAdapters().filter(a=>a.execution==="browser"&&a.cameraMode==="orbit"&&a.commands.includes("set_camera"));

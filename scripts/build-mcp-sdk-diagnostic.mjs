@@ -29,8 +29,11 @@ const widgetBundle = await build({
 });
 const widgetScript = widgetBundle.outputFiles[0].text;
 const widgetHtml = GENERIC_SIMULATION_WIDGET_HTML.replace(
-  "</script>",
-  () => widgetScript + "\nesbikoSimulationApp.connectToHost(render);\n</script>",
+  "/* ESBIKO_APP_START */",
+  () => widgetScript.replace(/<\/script/gi, "<\\/script") + "\nesbikoSimulationApp.connectToHost(render);\n",
 );
+if (!widgetHtml.includes("esbikoSimulationApp.connectToHost(render)") ||
+    !widgetHtml.includes("spring-panel") || widgetHtml.split("</script>").length!==2)
+  throw Error("Broken in-chat widget bundle");
 await writeFile(resolve("functions/mcp/simulationWidget.generated.html"), widgetHtml, "utf8");
 console.log("Bundled MCP Apps simulation panel:", widgetHtml.length, "bytes");

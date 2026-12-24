@@ -1,4 +1,5 @@
-import { useLiveControls } from "@/platform/control/useLiveControls.js";
+import { springAt, springDefaults } from "../../../../../../functions/control/springMass.mjs";
+import { useSpringSession } from "./useSpringSession.js";
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import SimulationLayout from "@/components/layout/SimulationLayout.jsx";
 import BaseCanvas from "@/components/shared/BaseCanvas.jsx";
@@ -29,13 +30,6 @@ import {
   drawSpringInfo,
 } from "@/utils/canvas/CanvasDrawing.js";
 
-// Shared semi-implicit update for the rendering clock and bounded explicit steps.
-function stepSpring(state, damping, dt) {
-  const acceleration = (-state.k * state.displacement - damping * state.velocity) / state.mass;
-  const velocity = state.velocity + acceleration * dt;
-  return { ...state, velocity, displacement: state.displacement + velocity * dt };
-}
-
 export default function SpringMassSimulator({ onBack }) {
   const METER_TO_PIXEL = 50;
   const initialMcpStateRef = useRef(null);
@@ -43,13 +37,7 @@ export default function SpringMassSimulator({ onBack }) {
   if (!initialMcpStateRef.current) {
     initialMcpStateRef.current = readEmbeddedMcpParameters(
       "physics.mechanics.spring-mass",
-      {
-        k: 20,
-        mass: 1,
-        displacement: 2,
-        velocity: 0,
-        damping: 0.1,
-      },
+      springDefaults,
     );
   }
 
@@ -65,9 +53,9 @@ export default function SpringMassSimulator({ onBack }) {
 
   const [damping, setDamping] = useState(initialMcpState.values.damping);
   const [isSimulating, setIsSimulating] = useState(false);
-  const [showTrails, setShowTrails] = useState(true);
-  const [showVectors, setShowVectors] = useState(true);
-  const [showInfo, setShowInfo] = useState(true);
+  const [showTrails, setShowTrails] = useState(initialMcpState.values.showTrails);
+  const [showVectors, setShowVectors] = useState(initialMcpState.values.showVectors);
+  const [showInfo, setShowInfo] = useState(initialMcpState.values.showInfo);
   const [trail, setTrail] = useState([]);
 
   const elapsed = useRef(0);
@@ -78,6 +66,22 @@ export default function SpringMassSimulator({ onBack }) {
   const agentStateRef = useRef({});
   agentStateRef.current = { running: isSimulating, ...springData, damping,
     showTrails, showVectors, showInfo };
+
+  const remote = useSpringSession(snapshot => {
+    const { state, checkpoint } = snapshot;
+    const { mass, k, displacement, velocity, damping, showTrails, showVectors, showInfo } = state.parameters;
+    elapsed.current = snapshot.elapsedSeconds;
+    initialValuesRef.current = state.initial;
+    setSpringData(previous => ({ ...previous, mass, k, displacement, velocity }));
+    setDamping(damping);
+    setShowTrails(showTrails);
+    setShowVectors(showVectors);
+    setShowInfo(showInfo);
+    setIsSimulating(snapshot.running);
+    setTrail(showTrails ? (checkpoint?.points || []).slice(-300).map(point => ({
+      y: point.displacement, time: point.t * 1000,
+    })) : []);
+  });
 
   // ✅ Responsive canvas sizing
   const stageRef = useRef(null);
@@ -112,7 +116,7 @@ export default function SpringMassSimulator({ onBack }) {
   const updatePhysics = useCallback(
     (deltaTime) => {
       setSpringData((prev) => {
-        const updated = stepSpring(prev, damping, deltaTime);
+        const updated = { ...prev, ...springAt({ ...prev, damping }, deltaTime) };
 
         if (showTrails) {
           setTrail((prevTrail) => {
@@ -131,7 +135,7 @@ export default function SpringMassSimulator({ onBack }) {
   );
 
   useEffect(() => {
-    if (!isSimulating) return;
+    if (!isSimulating || remote.requested) return;
 
     const animate = () => {
       const currentTime = Date.now();
@@ -152,7 +156,7 @@ export default function SpringMassSimulator({ onBack }) {
     return () => {
       if (animationRef.current) cancelAnimationFrame(animationRef.current);
     };
-  }, [isSimulating, updatePhysics]);
+  }, [isSimulating, updatePhysics, remote.requested]);
 
   const handleRender = useCallback(
     (ctx, { width, height }) => {
@@ -227,13 +231,15 @@ export default function SpringMassSimulator({ onBack }) {
   );
 
   const handleStart = () => {
+    if (remote.requested) return remote.send("play");
     setIsSimulating(true);
     lastTimeRef.current = Date.now();
   };
 
-  const handlePause = () => setIsSimulating(false);
+  const handlePause = () => remote.requested ? remote.send("pause") : setIsSimulating(false);
 
   const handleReset = () => {
+    if (remote.requested) return remote.send("reset");
     elapsed.current = 0;
     setIsSimulating(false);
     setSpringData((prev) => ({
@@ -253,9 +259,10 @@ export default function SpringMassSimulator({ onBack }) {
 
   const agentActions = {
     getState: () => ({ simulationId: "physics.mechanics.spring-mass",
-      ...agentStateRef.current, canvas: canvasSize,
+      ...agentStateRef.current, canvas: canvasSize, elapsedSeconds: elapsed.current,
       recording: videoRef.current?.getVideoStatus() || null }),
     configure: (values) => {
+      if (remote.requested) return remote.command("configure", { parameters: values });
       if (agentStateRef.current.running && ("displacement" in values || "velocity" in values)) {
         throw new Error("Pause the simulation before changing initial displacement or velocity.");
       }
@@ -277,49 +284,34 @@ export default function SpringMassSimulator({ onBack }) {
     },
     setPlayback: ({ running }) => {
       if (typeof running !== "boolean") throw new Error("running must be boolean.");
+      if (remote.requested) return remote.command(running ? "play" : "pause");
       if (running) handleStart(); else handlePause();
       return { running };
     },
-    reset: () => { handleReset(); return { running: false, reset: true }; },
+    reset: () => {
+      if (remote.requested) return remote.command("reset");
+      handleReset(); return { running: false, reset: true };
+    },
     startVideo: ({ mode } = {}) => videoRef.current?.startVideo({ mode }),
     getVideoStatus: () => videoRef.current?.getVideoStatus(),
     stopVideo: () => videoRef.current?.stopVideo(),
     downloadVideo: () => videoRef.current?.downloadVideo(),
   };
-  useLiveControls("physics.mechanics.spring-mass", {
-    read: () => {
-      const { running, k, mass, displacement, velocity, damping, showTrails, showVectors, showInfo } = agentStateRef.current;
-      return { running, elapsedSeconds: elapsed.current,
-        parameters: { k, mass, displacement, velocity, damping, showTrails, showVectors, showInfo },
-        acceleration: (-k * displacement - damping * velocity) / mass,
-        energyJ: (mass * velocity ** 2 + k * displacement ** 2) / 2 };
-    },
-    configure: agentActions.configure,
-    play: handleStart,
-    pause: handlePause,
-    advance: (seconds) => {
-      const count = Math.ceil(seconds * 240);
-      let next = springData;
-      const points = [];
-      for (let i = 0; i < count; i++) {
-        next = stepSpring(next, damping, seconds / count);
-        if (showTrails && (i % 4 === 3 || i === count - 1)) {
-          points.push({ y: next.displacement, time: Date.now() });
-        }
-      }
-      elapsed.current += seconds;
-      setSpringData(next);
-      if (showTrails) setTrail((prev) => [...prev, ...points].slice(-300));
-    },
-    reset: handleReset,
-  });
-
   const webMcpStatus = useAgentSimulationTools({
     simulationId: "physics.mechanics.spring-mass",
     prefix: "esbiko_spring_mass",
     properties: SPRING_AGENT_PROPERTIES,
     actions: agentActions,
   });
+
+  const serverControls = remote.requested ? {
+    updateSpringProperty: (key, value) => remote.change(key)(value),
+    setDamping: remote.change("damping"),
+    setShowTrails: remote.change("showTrails"),
+    setShowVectors: remote.change("showVectors"),
+    setShowInfo: remote.change("showInfo"),
+    inputs: { ...springData, ...initialValuesRef.current, damping, ...remote.draft },
+  } : {};
 
   return (
     <SimulationLayout onBack={onBack}>
@@ -328,9 +320,27 @@ export default function SpringMassSimulator({ onBack }) {
         <div className="h-full w-full min-h-0 flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_380px] gap-3 lg:gap-4 overflow-y-auto lg:overflow-hidden">
           {/* Left */}
           <div className="min-w-0 shrink-0 lg:shrink lg:min-h-0 lg:h-full flex flex-col gap-3">
-            {initialMcpState.embeddedMcpApp && (
+            {remote.requested ? (
+              <div data-remote-status={remote.status} data-session-revision={remote.revision}
+                data-session-time={elapsed.current} data-running={isSimulating}
+                data-displacement={springData.displacement} data-velocity={springData.velocity}
+                className="order-first shrink-0 rounded-lg bg-slate-950 px-3 py-2 text-xs text-cyan-100 tabular-nums">
+                <div role="status">{remote.error || remote.status}</div>
+                {remote.revision !== null && (
+                  <>
+                    <div>m = {springData.mass} kg · k = {springData.k} N/m · b = {damping} N·s/m</div>
+                    <div>t = {elapsed.current.toFixed(3)} s · x = {springData.displacement.toFixed(4)} m · v = {springData.velocity.toFixed(4)} m/s</div>
+                    <button type="button" data-spring-step="" className="mr-2 mt-1 rounded bg-cyan-800 px-2 py-1"
+                      onClick={() => remote.send("step")}>Step 1/60 s</button>
+                    <button type="button" data-spring-advance="" className="rounded bg-cyan-800 px-2 py-1"
+                      onClick={() => remote.send("advance", { seconds: 0.25 })}>Advance 0.25 s</button>
+                    <span className="ml-2">Start runs up to 10 s.</span>
+                  </>
+                )}
+              </div>
+            ) : initialMcpState.embeddedMcpApp && (
               <div className="shrink-0 rounded-lg border border-cyan-400/30 bg-slate-950/80 px-3 py-2 text-xs text-cyan-200 backdrop-blur">
-                MCP configured · k={springData.k.toFixed(1)} N/m · m={springData.mass.toFixed(1)} kg · x₀={springData.displacement.toFixed(1)} m · b={damping.toFixed(2)}
+                MCP configured · k={springData.k.toFixed(1)} N/m · m={springData.mass.toFixed(1)} kg · x={springData.displacement.toFixed(1)} m · b={damping.toFixed(2)}
               </div>
             )}
 
@@ -376,6 +386,7 @@ export default function SpringMassSimulator({ onBack }) {
                 setShowInfo={setShowInfo}
                 damping={damping}
                 setDamping={setDamping}
+                {...serverControls}
               />
             </div>
           </div>

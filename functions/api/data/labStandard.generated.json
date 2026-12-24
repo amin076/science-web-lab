@@ -1,6 +1,6 @@
 {
   "schema": "esbiko.lab.v1",
-  "revision": "8d78c3960c46290b1ef269a6aa11f69ac2ccbff75ef61a59d0aa6735f8641864",
+  "revision": "a5fda6ec9518a840c76406e7835fc4f54c9d32157864106ab7a751eb36a2f69e",
   "labs": [
     {
       "id": "astronomy.kepler-lab",
@@ -1113,7 +1113,7 @@
       "modelContract": null,
       "mcp": true,
       "session": "model",
-      "adapter": "esbiko-browser-model.v1",
+      "adapter": "esbiko-spring-session.v1",
       "readerCandidate": "esbiko_spring_mass",
       "assetReview": "manual",
       "measurement": "observations.v1"

@@ -1,7 +1,7 @@
 /* eslint-env node */
 
 export const GENERIC_SIMULATION_WIDGET_URI =
-  "ui://esbiko/simulation-shell-v2.html";
+  "ui://esbiko/simulation-shell-v3.html";
 
 export const GENERIC_SIMULATION_WIDGET_HTML = `<!doctype html>
 <html>
@@ -73,13 +73,19 @@ export const GENERIC_SIMULATION_WIDGET_HTML = `<!doctype html>
   <script>
     const $ = (id) => document.getElementById(id);
 
-    let connectedSession = null;
+    let connectedSession = null, inline = null, activeSource = null;
     function render(data) {
       const simulation = data?.simulation || data;
       const parameters = data?.parameters || null;
       const launchQuery = data?.launchQuery || null;
       if (!simulation?.runUrl) return;
+      const source = JSON.stringify([simulation.id,data.remoteSession?.sessionId,parameters,launchQuery]);
+      if (source===activeSource) return;
       if (data.remoteSession?.sessionId && data.remoteSession.sessionId===connectedSession) return;
+      if (window.esbikoRemoteRetry) clearInterval(window.esbikoRemoteRetry);
+      inline?.destroy();
+      inline = null;
+      activeSource=source;
       connectedSession=data.remoteSession?.sessionId||null;
 
       $("name").textContent = simulation.name || simulation.id || "Esbiko Science Lab";
@@ -89,7 +95,23 @@ export const GENERIC_SIMULATION_WIDGET_HTML = `<!doctype html>
       $("status").textContent = "Explore the lab below. Change a variable and compare what happens.";
 
       const frame = $("simulation-frame");
+      const nativeSpring = simulation.id === "physics.mechanics.spring-mass" &&
+        (!connectedSession || data.capabilities?.adapterVersion === "esbiko-spring-session.v1");
+      if (nativeSpring && typeof esbikoSimulationApp !== "undefined") {
+        frame.closest(".frame-shell").hidden = true;
+        frame.removeAttribute("src");
+        $("level").textContent = connectedSession ? "Server model" : "Preview";
+        $("description").textContent = "Positive displacement points down from equilibrium.";
+        inline = esbikoSimulationApp.mountSpring(data);
+        return;
+      }
+      frame.closest(".frame-shell").hidden = false;
       const url = new URL(simulation.runUrl);
+      if (!(url.origin === "https://www.esbiko.com" || url.origin === "https://esbiko.com" ||
+        (url.origin === location.origin && ["127.0.0.1","localhost"].includes(url.hostname)))) {
+        $("status").textContent = "Unsupported simulation address.";
+        return;
+      }
       url.searchParams.set("embed", "mcp-app");
 
       // Browser-backed sessions receive initialization exactly once via the private log.
@@ -129,12 +151,17 @@ export const GENERIC_SIMULATION_WIDGET_HTML = `<!doctype html>
       frame.src = url.toString();
     }
 
+    /* ESBIKO_APP_START */
     render(window.openai?.toolOutput);
+    window.addEventListener("openai:set_globals", event => {
+      const output = event.detail?.globals?.toolOutput;
+      if (output) render(output);
+    });
 
     window.addEventListener("message", (event) => {
       const frame=$("simulation-frame");
       const target=frame?.src?new URL(frame.src).origin:null;
-      if (target && event.source === frame.contentWindow && event.origin===target &&
+      if (!inline && target && event.source === frame.contentWindow && event.origin===target &&
           (event.data?.type==="esbiko-control-attached-v1"||event.data?.type==="esbiko-control-status-v1") &&
           connectedSession && event.data.sessionId===connectedSession) {
         const {revision,phase}=event.data;

@@ -31,15 +31,17 @@ async function call(name,args={}){
 const base=process.env.BASE_URL??"http://127.0.0.1:4173";
 assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
 const out=resolve(process.env.LAB_OUTPUT??"artifacts/live-native");
-// LAB_NUMERICAL=1 runs four independent quantitative examples in fresh sessions.
+// LAB_NUMERICAL=1 runs three browser-engine examples. LAB_SPRING=1
+// exercises the full React client against the same server state as MCP.
+const springAudit=process.env.LAB_SPRING==="1";
 const numerical=process.env.LAB_NUMERICAL==="1";
 // Read the actual three-dimensional camera panel. An accepted target alone
 // cannot catch a local tracking controller taking the view back.
 const orbitAudit=process.env.LAB_ORBIT==="1";
-const ids=orbitAudit?Object.keys(liveSpecs).filter(id=>service.getControlDescriptor(id).cameraMode==="orbit"):numerical?["physics.electricity.circuits","physics.mechanics.spring-mass",
+const ids=springAudit?["physics.mechanics.spring-mass"]:orbitAudit?Object.keys(liveSpecs).filter(id=>service.getControlDescriptor(id).cameraMode==="orbit"):numerical?["physics.electricity.circuits",
   "physics.acoustics.doppler","physics.electricity.coulomb-law-2d"]:
   process.argv.length>2?[...new Set(process.argv.slice(2))]:Object.keys(liveSpecs);
-for(const id of ids)assert(Object.hasOwn(liveSpecs,id),"Unknown live lab: "+id);
+for(const id of ids)assert(springAudit||Object.hasOwn(liveSpecs,id),"Unknown live lab: "+id);
 mkdirSync(out,{recursive:true});
 const timeout=Number(process.env.LAB_TIMEOUT_MS)||65000;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -48,7 +50,7 @@ const browser=await chromium.launch({args:["--mute-audio","--use-gl=angle","--us
 const results=[];
 async function audit(id){
   const spec=liveSpecs[id];
-  const probe=id==="physics.electricity.circuits"?{componentType:"ground"}:spec.probe;
+  const probe=springAudit?{mass:2,k:30,displacement:2,velocity:0,damping:0}:id==="physics.electricity.circuits"?{componentType:"ground"}:spec.probe;
   const result={id,...(numerical?{numerical}: {probe}),pass:false,stages:[],errors:[],reads:0,reports:0,blocked:0};
   const started=Date.now();
   let page,credentials,stage="create";
@@ -69,6 +71,20 @@ async function audit(id){
         const req=route.request(),u=new URL(req.url());
         if(u.href.includes(token))throw Error("Credential leaked in URL");
         if(u.origin!==base){result.blocked++;return await route.abort()}
+        if(u.pathname==="/session-shell"&&springAudit){
+          // This tests the full lab directly, independent of the compact MCP panel.
+          const url=new URL(target.simulation.runUrl);
+          url.searchParams.set("remoteSessionId",sessionId);
+          url.searchParams.set("embed","mcp-app");
+          const message={type:"esbiko-control-session-v1",...credentials};
+          const body=`<iframe width="920" height="620" src="${url.href}"></iframe>
+            <script>const frame=document.querySelector("iframe");
+            const timer=setInterval(()=>frame.contentWindow.postMessage(${JSON.stringify(message)},location.origin),250);
+            window.addEventListener("message",e=>{
+              if(e.source===frame.contentWindow&&e.data?.type==="esbiko-control-attached-v1")clearInterval(timer);
+            });</script>`;
+          return await route.fulfill({contentType:"text/html",body});
+        }
         if(u.pathname==="/session-shell")return await route.fulfill({
           contentType:"text/html",body:shell.replace("<script>",()=>"<script>window.openai={toolOutput:"+JSON.stringify(target)+"};")
         });
@@ -98,8 +114,10 @@ async function audit(id){
       const start=Date.now();
       if(action!=="initialize"){
         const response=await call(SESSION_ACTION_TO_TOOL[action],{...credentials,...options,expectedRevision:revision,requestId:crypto.randomUUID()});
-        assert.equal(response.result.delivery,"pending");
-        assert.equal(response.result.state,null);
+        if(!springAudit){
+          assert.equal(response.result.delivery,"pending");
+          assert.equal(response.result.state,null);
+        }
         revision++;
       }
       while(Date.now()-start<timeout){
@@ -107,6 +125,21 @@ async function audit(id){
         const report=await service.readControlSession(credentials);
         assert.equal(report.revision,revision);
         if(report.delivery==="failed")throw Error("Rejected by browser: "+JSON.stringify(report.failure));
+        if(springAudit && report.view?.revision===revision){
+          const mcp=await call("read_simulation_session",credentials);
+          assert.equal(mcp.execution,"server");
+          assert.deepEqual(mcp.state,report.state);
+          const lab=page.frameLocator("iframe").locator('[data-session-revision="'+revision+'"]');
+          await lab.waitFor({state:"visible",timeout});
+          const state=await lab.evaluate(el=>({...el.dataset}));
+          assert.equal(Number(state.sessionTime),mcp.elapsedSeconds);
+          assert.equal(state.running,String(mcp.running));
+          assert.equal(Number(state.displacement),mcp.parameters.displacement);
+          assert.equal(Number(state.velocity),mcp.parameters.velocity);
+          result.stages.push({action,revision,ms:Date.now()-start,running:mcp.running,
+            elapsedSeconds:mcp.elapsedSeconds,parameters:mcp.parameters,build:report.view.build,camera:mcp.camera});
+          return mcp;
+        }
         if(report.delivery==="observed"){
           const mcp=await call("read_simulation_session",credentials);
           assert.equal(mcp.revision,revision);
@@ -127,7 +160,31 @@ async function audit(id){
     const first=await observe("initialize");
     const frame=page.frames().find(f=>f.url().includes("/experiments/"));
     assert(frame&&!frame.url().includes(token),"Missing private lab frame");
-    if(orbitAudit){
+    if(springAudit){
+      assert.equal(first.running,false);
+      const changed=await observe("configure",{parameters:probe});
+      assert.equal(changed.state.acceleration,-30);
+      assert.equal(changed.state.energyJ,60);
+      assert.equal((await observe("play")).running,true);
+      const moved=await observe("advance",{seconds:0.25});
+      const paused=await observe("pause");
+      assert.equal(paused.running,false);
+      assert.equal(paused.elapsedSeconds,.25);
+      assert.deepEqual(paused.parameters,moved.parameters);
+      const w=Math.sqrt(15);
+      assert(Math.abs(paused.parameters.displacement-2*Math.cos(w/4))<1e-10);
+      assert(Math.abs(paused.parameters.velocity+2*w*Math.sin(w/4))<1e-10);
+      await observe("set_camera",{camera:{zoom:1.5,x:.5}});
+      assert(await frame.locator(".lab-live").evaluate(el=>el.style.transform.includes("scale(1.5)")));
+      await observe("set_camera",{camera:{zoom:1}});
+      await frame.locator("[data-spring-step]").click();
+      revision++;
+      await frame.locator('[data-session-revision="'+revision+'"]').waitFor({timeout});
+      const step=await call("read_simulation_session",credentials);
+      assert.equal(step.revision,revision);
+      assert(Math.abs(step.elapsedSeconds-.25-1/60)<1e-10);
+      result.localStepSeconds=step.elapsedSeconds;
+    }else if(orbitAudit){
       await frame.locator("[data-lab-guide]").click({timeout});
       await frame.locator("[data-lab-view]").click({timeout});
       const panel=frame.locator('[data-testid="lab-camera-controls"]');
@@ -195,14 +252,6 @@ async function audit(id){
         check(data.sources[0].observedFrequencyHz,440*343/283,.005);
         const data2=(await config({motion:'receding',sourceSpeedMps:60})).state;
         check(data2.sources[0].observedFrequencyHz,440*343/403,.005);
-      }else if(id.endsWith('spring-mass')){
-        const state=(await config({mass:2,k:30,displacement:2,velocity:0,damping:0})).state;
-        check(state.acceleration,-30,1e-6);
-        check(state.energyJ,60,1e-6);
-        const data=await advance();
-        const w=Math.sqrt(15);
-        check(data.parameters.displacement,2*Math.cos(w/4),0.03);
-        check(data.parameters.velocity,-2*w*Math.sin(w/4),0.07);
       }else if(id.endsWith('coulomb-law-2d')){
         const data=(await config({q1:2,q2:-3,x1:0,y1:0,x2:2,y2:0})).state;
         check(data.force.newtons,0.013485,1e-9);

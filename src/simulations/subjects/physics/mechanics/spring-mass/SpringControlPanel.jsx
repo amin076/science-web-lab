@@ -16,6 +16,7 @@ const SpringControlPanel = ({
   setShowInfo,
   damping,
   setDamping,
+  inputs,
 }) => {
   const [expandedSection, setExpandedSection] = useState("properties");
 
@@ -52,7 +53,7 @@ const SpringControlPanel = ({
         <div className="space-y-4">
           <SingleSlider
             label="Spring Constant (k)"
-            value={springData.k}
+            value={inputs?.k ?? springData.k}
             min={1}
             max={100}
             step={1}
@@ -64,7 +65,7 @@ const SpringControlPanel = ({
 
           <SingleSlider
             label="Mass (kg)"
-            value={springData.mass}
+            value={inputs?.mass ?? springData.mass}
             min={0.1}
             max={10}
             step={0.1}
@@ -76,7 +77,7 @@ const SpringControlPanel = ({
 
           <SingleSlider
             label="Initial Displacement (m)"
-            value={springData.displacement}
+            value={inputs?.displacement ?? springData.displacement}
             min={-5}
             max={5}
             step={0.1}
@@ -88,7 +89,7 @@ const SpringControlPanel = ({
 
           <SingleSlider
             label="Initial Velocity (m/s)"
-            value={springData.velocity}
+            value={inputs?.velocity ?? springData.velocity}
             min={-10}
             max={10}
             step={0.1}
@@ -133,7 +134,7 @@ const SpringControlPanel = ({
         <div className="space-y-4">
           <SingleSlider
             label="Damping Coefficient (b)"
-            value={damping}
+            value={inputs?.damping ?? damping}
             min={0}
             max={2}
             step={0.01}

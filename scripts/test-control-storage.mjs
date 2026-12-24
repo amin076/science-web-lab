@@ -7,6 +7,7 @@ import {listSimulationControlAdapters,requireSimulationControlAdapter}
 const patches={
   "physics.mechanics.two-body-gravity":{m1:200},
   "physics.electricity.coulomb-law-3d":{q2:2},
+  "physics.mechanics.spring-mass":{mass:2,k:30},
   "physics.mechanics.simple-pendulum":{lengthM:1.5},
   "astronomy.space.solar-system":{focusTarget:"jupiter"},
   "astronomy.space.solar-system-v2":{focusTarget:"mars",epochDays:12},
@@ -85,3 +86,4 @@ assert.equal((await service.readControlSession(b)).revision,1);
 console.log("Independent session quotas, global ceiling and atomic rejection PASS");
 
 execFileSync(process.execPath,["scripts/test-browser-model-contract.mjs"],{stdio:"inherit"});
+execFileSync(process.execPath,["scripts/test-spring-session.mjs"],{stdio:"inherit"});
