@@ -92,6 +92,10 @@ export default function Controls({ params, setParam }) {
           // 3. Number (Range Slider)
           const raw = params[c.key];
           const val = Number.isFinite(raw) ? raw : c.defaultValue;
+          // Agent inputs can be more precise than the manual slider increments.
+          // A range input otherwise silently rounds its value relative to min.
+          const ticks = (val - c.min) / c.step;
+          const onGrid = Math.abs(ticks - Math.round(ticks)) < 1e-9;
 
           return (
             <div
@@ -106,7 +110,7 @@ export default function Controls({ params, setParam }) {
                   )}
                 </div>
                 <div className="text-white/90 text-xs font-mono bg-white/5 px-1.5 py-0.5 rounded">
-                  {formatNumber(val, countDecimals(c.step))}
+                  {onGrid ? formatNumber(val, countDecimals(c.step)) : String(val)}
                 </div>
               </div>
 
@@ -115,7 +119,8 @@ export default function Controls({ params, setParam }) {
                 className="w-full accent-cyan-400 h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer"
                 min={c.min}
                 max={c.max}
-                step={c.step}
+                aria-label={c.unit ? `${c.label} (${c.unit})` : c.label}
+                step={onGrid ? c.step : "any"}
                 value={val}
                 onChange={(e) => {
                   const n = parseFloat(e.target.value);

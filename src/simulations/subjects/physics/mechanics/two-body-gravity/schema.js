@@ -56,7 +56,7 @@ export const CONTROL_SCHEMA = [
     type: "number",
     min: 0.1,
     max: 2000,
-    step: 1,
+    step: 0.1,
     defaultValue: DEFAULT_PARAMS.m2,
   },
   {

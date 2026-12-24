@@ -92,6 +92,8 @@ try{
     await confirmed(2);
     const node=frame.locator("[data-two-body-session]");
     await until(async()=>await node.getAttribute("data-revision")==="2","two-body state");
+    assert.equal(await frame.getByRole("slider",{name:"Mass 2 (kg)"}).inputValue({timeout:4000}), "10",
+      "The native range value must agree with the two-body model");
     assert.equal(Number(await node.getAttribute("data-time")),.25);
     assert((await node.textContent()).includes("7.532"));
   }else{
