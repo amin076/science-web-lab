@@ -235,11 +235,13 @@ export function createCompoundPendulumModel(initialConfiguration = {}) {
   if(!Number.isInteger(rodIndex)||rodIndex<1||rodIndex>config.rodCount)throw new RangeError("Invalid rod index");
   if(!Number.isInteger(limit)||limit<1||limit>18000)throw new RangeError("limit must be 1..18000");
   const samples=trails[rodIndex-1];
-  const stride=Math.max(1,Math.ceil(samples.length/limit));
-  const out=[];
-  for(let i=0;i<samples.length;i+=stride)out.push([...samples[i]]);
-  if(samples.length && (out.length===0||out[out.length-1][0]!==samples[samples.length-1][0]||out[out.length-1][1]!==samples[samples.length-1][1]))out.push([...samples[samples.length-1]]);
-  return out;
+  // Include the latest position within the requested budget. With two or
+  // more points preserve both endpoints and sample evenly in index space.
+  const count=Math.min(limit,samples.length);
+  if(count===1)return [[...samples[samples.length-1]]];
+  return Array.from({length:count},(_,i)=>[
+   ...samples[Math.round(i*(samples.length-1)/(count-1))],
+  ]);
  }
  function clearTrails(){assertActive();trails=[[],[],[],[]];traceAccum=0;sample();return {cleared:true};}
  function getParameters(){assertActive();return {...config};}

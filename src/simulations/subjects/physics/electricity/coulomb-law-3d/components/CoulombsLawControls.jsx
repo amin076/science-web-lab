@@ -26,6 +26,7 @@ const CoulombsLawControls = ({
   onPause,
   onReset,
   showZ = false,
+  readOnly = false,
   // Props for visualization
   showField,
   setShowField,
@@ -36,13 +37,14 @@ const CoulombsLawControls = ({
 
   return (
     <div className="space-y-6">
-      <SimulationControls
+      {!readOnly && <SimulationControls
         isSimulating={isSimulating}
         onStart={onStart}
         onPause={onPause}
         onReset={onReset}
-      />
+      />}
 
+      <fieldset disabled={readOnly} className="min-w-0">
       <BaseControlPanel title="Controls" icon="⚡">
         {/* VISUALIZATION TOGGLES */}
         <div className="mb-4 p-4 rounded-xl bg-white/5 border border-white/10 space-y-3">
@@ -221,6 +223,7 @@ const CoulombsLawControls = ({
           </div>
         </div>
       </BaseControlPanel>
+      </fieldset>
     </div>
   );
 };

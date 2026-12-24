@@ -35,6 +35,8 @@ for(const name of ["get_simulation_control_schema","create_simulation_session",
   assert.ok(tools.some(tool=>tool.name===name),"Missing "+name);
 
 const cases=[
+  ["physics.electricity.coulomb-law-3d",{q1:2,q2:-3,x1:0,x2:2}],
+  ["physics.mechanics.two-body-gravity",{m1:200,x2:8}],
   ["physics.mechanics.simple-pendulum",{lengthM:1.5}],
   ["astronomy.space.solar-system",{focusTarget:"jupiter"}],
   ["astronomy.space.solar-system-v2",{focusTarget:"mars",epochDays:12}],
@@ -50,11 +52,22 @@ for(const [simulationId,parameters] of cases){
     credentials={sessionId:created.remoteSession.sessionId,token:created.remoteSession.token};
     const before=await call("read_simulation_session",credentials);
     assert.equal(before.elapsedSeconds,0);
-    await call("configure_simulation_session",{...credentials,parameters});
-    await call("advance_simulation_session",{...credentials,seconds:0.2});
+    const electrostatic=simulationId==="physics.electricity.coulomb-law-3d";
+    const change={...credentials,parameters,expectedRevision:0,requestId:crypto.randomUUID()};
+    await call("configure_simulation_session",change);
+    if(electrostatic){
+      const receipt=await call("configure_simulation_session",change);
+      assert.equal(receipt.duplicate,true);
+    }else await call("advance_simulation_session",{...credentials,seconds:0.2,expectedRevision:1});
     const after=await call("read_simulation_session",credentials);
-    assert.ok(Math.abs(after.elapsedSeconds-0.2)<1e-7);
-    assert.equal(after.revision,2);
+    if(electrostatic){
+      assert.equal(after.state.force.direction,"attractive");
+      assert(Math.abs(after.state.forceOnFirstN[0]-0.013485)<1e-12);
+      assert.equal(after.revision,1);
+    }else{
+      assert.ok(Math.abs(after.elapsedSeconds-0.2)<1e-7);
+      assert.equal(after.revision,2);
+    }
     assert.notDeepEqual(after.state,before.state);
     const response=await fetch(base+"/api/v1/control/sessions/"+credentials.sessionId+"?checkpoint=1",{
       headers:{"X-Esbiko-Control-Token":credentials.token},signal:AbortSignal.timeout(30000)});
@@ -69,4 +82,4 @@ for(const [simulationId,parameters] of cases){
     if(credentials)await call("close_simulation_session",credentials);
   }
 }
-console.log("All six live simulation sessions and dynamic tool discovery PASS");
+console.log(cases.length+" live simulation sessions and dynamic tool discovery PASS");

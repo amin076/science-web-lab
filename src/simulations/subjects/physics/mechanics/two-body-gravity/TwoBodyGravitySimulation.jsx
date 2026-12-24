@@ -10,9 +10,12 @@ import {
   GRID_STEP,
   pushCapped,
   resizeCanvasToParentDPR,
-  degreesToRad,
   TRAIL_LENGTH,
 } from "./constants";
+import { useRemoteSimulationSession } from "@/platform/control/useRemoteSimulationSession.js";
+import {
+  initialTwoBodyState, stepTwoBody, twoBodyMetrics, twoBodyAdapter,
+} from "../../../../../../functions/control/twoBody.mjs";
 import { useSimLoop } from "./useSimLoop";
 import { readEmbeddedMcpParameters } from "@/platform/agent";
 
@@ -97,22 +100,12 @@ export default function TwoBodyGravitySimulation() {
 
   const getRatioNote = (m1, m2) => {
     const ratio = Math.max(m1, m2) / Math.min(m1, m2);
-    if (ratio > 1000) return "Mass Ratio > 1000: Approx. Keplerian Orbit";
-    return "Mass Ratio < 1000: Two-Body Dynamics";
-  };
-
-  const computeCM = (s) => {
-    const totalM = s.m1 + s.m2;
-    if (!Number.isFinite(totalM) || totalM <= 0) return { x: 0, y: 0 };
-    return {
-      x: (s.m1 * s.p1.x + s.m2 * s.p2.x) / totalM,
-      y: (s.m1 * s.p1.y + s.m2 * s.p2.y) / totalM,
-    };
+    return "Mass ratio " + ratio.toFixed(2) + " · Scaled G";
   };
 
   const resetCameraToCM = () => {
     const s = physRef.current;
-    const cm = s.cm ?? computeCM(s);
+    const cm = s.cm;
     camRef.current.x = cm.x;
     camRef.current.y = cm.y;
     camRef.current.zoom = 1;
@@ -122,32 +115,7 @@ export default function TwoBodyGravitySimulation() {
   const initSimulation = () => {
     const s = physRef.current;
 
-    // Position
-    s.p1 = { x: paramsRef.current.x1, y: 0 };
-    s.p2 = { x: paramsRef.current.x2, y: 0 };
-
-    // Velocity
-    const rad1 = degreesToRad(paramsRef.current.ang1);
-    const rad2 = degreesToRad(paramsRef.current.ang2);
-    s.v1 = {
-      x: paramsRef.current.v1 * Math.cos(rad1),
-      y: paramsRef.current.v1 * Math.sin(rad1),
-    };
-    s.v2 = {
-      x: paramsRef.current.v2 * Math.cos(rad2),
-      y: paramsRef.current.v2 * Math.sin(rad2),
-    };
-
-    // Mass & G
-    s.m1 = paramsRef.current.m1;
-    s.m2 = paramsRef.current.m2;
-    s.G = paramsRef.current.G;
-
-    s.t = 0;
-    s.crashed = false;
-
-    // CM
-    s.cm = computeCM(s);
+    Object.assign(s, initialTwoBodyState(paramsRef.current));
 
     // Clear trails
     s.trail1 = [];
@@ -187,56 +155,17 @@ export default function TwoBodyGravitySimulation() {
     const s = physRef.current;
     if (s.crashed) return null;
 
-    s.t += dt;
-
-    // Distance
-    const dx = s.p2.x - s.p1.x;
-    const dy = s.p2.y - s.p1.y;
-    const distSq = dx * dx + dy * dy;
-    const dist = Math.sqrt(distSq);
-
-    // Collision check
-    if (dist < 0.5) {
-      s.crashed = true;
-      return { t: s.t, dist, note: "COLLISION DETECTED" };
+    // Bound local frame integration to the same step size as explicit sessions.
+    const maxStep = twoBodyAdapter.descriptor.stepSeconds;
+    for (let i = 0; i * maxStep < dt && !s.crashed; i++) {
+      stepTwoBody(s, Math.min(maxStep, dt - i * maxStep));
     }
-
-    // Force
-    const forceMag = (s.G * s.m1 * s.m2) / (distSq + 0.001);
-    const fx = forceMag * (dx / dist);
-    const fy = forceMag * (dy / dist);
-
-    // Acceleration
-    const a1x = fx / s.m1;
-    const a1y = fy / s.m1;
-    const a2x = -fx / s.m2;
-    const a2y = -fy / s.m2;
-
-    // Integrate (semi-implicit Euler)
-    s.v1.x += a1x * dt;
-    s.v1.y += a1y * dt;
-    s.v2.x += a2x * dt;
-    s.v2.y += a2y * dt;
-
-    s.p1.x += s.v1.x * dt;
-    s.p1.y += s.v1.y * dt;
-    s.p2.x += s.v2.x * dt;
-    s.p2.y += s.v2.y * dt;
-
-    // Derived
-    const v1Mag = Math.sqrt(s.v1.x * s.v1.x + s.v1.y * s.v1.y);
-    const v2Mag = Math.sqrt(s.v2.x * s.v2.x + s.v2.y * s.v2.y);
-    const ke = 0.5 * s.m1 * v1Mag * v1Mag + 0.5 * s.m2 * v2Mag * v2Mag;
-
-    // Momentum
-    const p1Mag = s.m1 * v1Mag;
-    const p2Mag = s.m2 * v2Mag;
-    const pSysX = s.m1 * s.v1.x + s.m2 * s.v2.x;
-    const pSysY = s.m1 * s.v1.y + s.m2 * s.v2.y;
-    const pSysMag = Math.sqrt(pSysX * pSysX + pSysY * pSysY);
-
-    // CM
-    s.cm = computeCM(s);
+    if (s.crashed) {
+      setRunning(false);
+      const terminal = { ...twoBodyMetrics(s), note: "COLLISION DETECTED" };
+      setHud(terminal);
+      return terminal;
+    }
 
     // Follow CM camera
     if (paramsRef.current.followCM) {
@@ -262,14 +191,7 @@ export default function TwoBodyGravitySimulation() {
     }
 
     return {
-      t: s.t,
-      dist,
-      v1: v1Mag,
-      v2: v2Mag,
-      p1: p1Mag,
-      p2: p2Mag,
-      pSys: pSysMag,
-      ke,
+      ...twoBodyMetrics(s),
       note:
         `${getRatioNote(s.m1, s.m2)} · Drag to pan, Wheel to zoom` +
         (paramsRef.current.followCM ? " · Following CM" : ""),
@@ -534,6 +456,33 @@ export default function TwoBodyGravitySimulation() {
     }
   };
 
+  // Remote sessions always use server time. A playback flag never starts
+  // a second local integrator, and pending sessions never display local data.
+  const [revision, setRevision] = useState(null);
+  const remote = useRemoteSimulationSession(snapshot => {
+    const { checkpoint, simulationId, state, parameters, revision: rev } = snapshot;
+    if (simulationId !== twoBodyAdapter.id ||
+        checkpoint?.version !== twoBodyAdapter.descriptor.adapterVersion) {
+      throw new Error("Incompatible two-body session");
+    }
+    const points = checkpoint.points;
+    const trails = parameters.showTrail ? points.slice(-TRAIL_LENGTH) : [];
+    physRef.current = {
+      ...checkpoint.body,
+      trail1: trails.map(p => p.p1), trail2: trails.map(p => p.p2),
+      trailCM: trails.map(p => p.cm),
+    };
+    paramsRef.current = parameters;
+    setParams(parameters);
+    const mode = state.crashed ? "COLLISION DETECTED" :
+      snapshot.running ? "Running · explicit steps only" : "Paused";
+    setHud({ ...state.metrics, note: mode + " · scaled G" });
+    setChartData(points.slice(-chartCfg.maxPoints));
+    if (revision === null || !state.t) resetCameraToCM();
+    draw();
+    setRevision(rev);
+  });
+
   // --- Canvas Interaction: pan + zoom ---
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -546,6 +495,7 @@ export default function TwoBodyGravitySimulation() {
 
       // اگر کاربر شروع به پان کرد، follow را خاموش کنیم تا کنترل دست کاربر باشد
       if (paramsRef.current.followCM) {
+        if (remote.requested) return;
         setParams((prev) => ({ ...prev, followCM: false }));
       }
 
@@ -626,7 +576,7 @@ export default function TwoBodyGravitySimulation() {
 
   // --- Loop Hook ---
   const { resetClock } = useSimLoop({
-    running,
+    running: running && !remote.requested,
     maxDt: MAX_DT,
     step,
     draw,
@@ -705,23 +655,26 @@ export default function TwoBodyGravitySimulation() {
   };
 
   const setParam = (k, v) => {
-    setParams((prev) => ({ ...prev, [k]: v }));
+    if (remote.requested) return;
+    const changed = { ...paramsRef.current, [k]: v };
+    paramsRef.current = changed;
+    setParams(changed);
+    if (typeof v === "number") {
+      setRunning(false);
+      initSimulation();
+      resetClock();
+    }
+    draw();
   };
 
-  // Re-init when params change (only when paused) to show immediate updates
+  // Pause/resume and changes to display options preserve the current orbit.
   useEffect(() => {
-    if (!running) {
+    if (!remote.requested) {
       initSimulation();
       draw();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params, running]);
-
-  useEffect(() => {
-    initSimulation();
-    draw();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [remote.requested]);
 
   return (
     <SimulationShell
@@ -730,6 +683,9 @@ export default function TwoBodyGravitySimulation() {
       topOffset="5px"
       panelTop={
         <div className="w-full">
+          {remote.requested ? (
+            <div className="text-sm text-cyan-100">Read-only session · {remote.status}</div>
+          ) : (
           <div className="grid grid-cols-2 gap-2">
             <button
               onClick={onStartStop}
@@ -749,34 +705,43 @@ export default function TwoBodyGravitySimulation() {
               RESET
             </button>
           </div>
+          )}
         </div>
       }
       panel={
-        <div className="space-y-4">
-          <Controls params={params} setParam={setParam} />
+        <div className="space-y-4" hidden={remote.requested && revision === null}>
+          <fieldset disabled={remote.requested} className="min-w-0">
+            <Controls params={params} setParam={setParam} />
+          </fieldset>
           <HUD hud={hud} />
           <Charts data={chartData} />
-          <div className="bg-white/5 border border-white/10 rounded-2xl p-4 text-white/60 text-sm">
+          <div hidden={remote.requested} className="bg-white/5 border border-white/10 rounded-2xl p-4 text-white/60 text-sm">
             <div className="font-bold text-white/80 mb-2">راهنما</div>
             <ul className="list-disc pl-5 space-y-1">
-              <li>روی Canvas با Drag پان کنید و با Wheel زوم کنید.</li>
-              <li>برای دنبال کردن سیستم، گزینه Follow CM را روشن کنید.</li>
-              <li>
-                اگر باز هم لگ دیدید، Trail را خاموش کنید (Trail رندر را سنگین‌تر
-                می‌کند).
-              </li>
+              <li>با کشیدن روی بوم حرکت کنید و با چرخ ماوس بزرگ‌نمایی را تغییر دهید.</li>
+              <li>برای دنبال کردن مرکز جرم، گزینهٔ «Follow Center of Mass» را روشن کنید.</li>
+              <li>ثابت گرانش در این مدل مقیاس‌شده است. در فاصلهٔ نیم متر حرکت متوقف می‌شود.</li>
             </ul>
           </div>
         </div>
       }
     >
       <div className="relative w-full h-full">
-        {initialMcp.embeddedMcpApp && (
-          <div className="absolute left-4 top-4 z-20 rounded-lg border border-cyan-400/30 bg-slate-950/80 px-3 py-2 text-xs text-cyan-200">
+        {remote.requested && (
+          <div data-two-body-session="" data-revision={revision} data-time={revision === null ? undefined : hud.t}
+            className="absolute left-3 right-3 bottom-3 z-20 rounded-lg border border-cyan-400/30 bg-slate-950/90 px-3 py-2 text-xs text-cyan-100 pointer-events-none">
+            {remote.status}
+            {revision !== null && <> · m₁={params.m1} kg · m₂={params.m2} kg · G={params.G}
+              · t={hud.t.toFixed(4)} s · r={hud.dist.toFixed(3)} m · {hud.note}</>}
+          </div>
+        )}
+        {!remote.requested && initialMcp.embeddedMcpApp && (
+          <div className="absolute left-4 bottom-4 z-20 rounded-lg border border-cyan-400/30 bg-slate-950/80 px-3 py-2 text-xs text-cyan-200">
             MCP configured · m₁={params.m1}kg · m₂={params.m2}kg · G={params.G}
           </div>
         )}
-      <canvas ref={canvasRef} className="w-full h-full block" />
+        <canvas ref={canvasRef} className="w-full h-full block"
+          style={{ visibility: remote.requested && revision === null ? "hidden" : "visible" }} />
       </div>
     </SimulationShell>
   );

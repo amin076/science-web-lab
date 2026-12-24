@@ -1,4 +1,5 @@
 /* eslint-env node */
+import release from "../api/data/labStandard.generated.json" with {type:"json"};
 import admin from "firebase-admin";
 import {createHash,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
 import {SIMULATION_CONTROL_ID} from "./controlCore.mjs";
@@ -41,7 +42,7 @@ export async function createControlSession(parameters={},simulationId=SIMULATION
   const current=rateDoc.exists?rateDoc.data()?.count||0:0;
   if(current>=MAX_CREATES_PER_HOUR)throw failure(429,"RATE_LIMIT","Session creation quota reached; retry later");
   tx.set(quotaRef,{count:current+1,expiresAt:admin.firestore.Timestamp.fromMillis(now+7200e3)});
-  tx.create(ref,{...encodeControlCheckpoint(doc),tokenHash:hash(token).toString("hex"),
+  tx.create(ref,{...encodeControlCheckpoint(doc),sessionVersion:adapter.descriptor.adapterVersion,tokenHash:hash(token).toString("hex"),
    createdAt:admin.firestore.Timestamp.fromMillis(now),
    expiresAt:admin.firestore.Timestamp.fromMillis(now+SESSION_MINUTES*60000)});
  });
@@ -57,17 +58,50 @@ async function authorizedSnapshot(id,token){
  expireCheck(data);
  return decodeControlCheckpoint(data);
 }
+function checkVersion(data){
+ const current=getControlDescriptor(data.simulationId).adapterVersion;
+ if(data.sessionVersion && data.sessionVersion!==current)
+  throw failure(409,"SESSION_VERSION_CHANGED","Create a new session for this version");
+}
 function publicDoc(data,includeCheckpoint=false){
  return {...requireSimulationControlAdapter(data.simulationId).expose(data),expiresAt:data.expiresAt.toDate().toISOString(),
-   ...(includeCheckpoint?{checkpoint:data.checkpoint}:{})};
+   sessionVersion:getControlDescriptor(data.simulationId).adapterVersion,
+   lastCommand:data.lastCommand??null,
+   view:data.attached?.revision===data.revision ? data.attached : null,
+   ...(includeCheckpoint?{checkpoint:data.checkpoint,viewProtocol:1,build:release.revision}:{})};
 }
 export async function readControlSession({sessionId,token,includeCheckpoint=false,sinceRevision}){
  const data=await authorizedSnapshot(sessionId,token);
+ checkVersion(data);
  if(Number.isInteger(sinceRevision)&&sinceRevision===data.revision)
   return {sessionId,revision:data.revision,unchanged:true};
  return {sessionId,...publicDoc(data,includeCheckpoint)};
 }
-export async function commandControlSession({sessionId,token,request,expectedRevision}){
+// A receipt says that an authenticated client applied a model snapshot.
+// It cannot prove GPU pixels, camera animation completion, or human attention.
+export async function acknowledgeView({sessionId,token,revision,build}){
+ validateId(sessionId);
+ if(!Number.isSafeInteger(revision)||revision<0||build!==release.revision)
+  throw failure(409,"VIEW_MISMATCH","Reload the lab for the current version");
+ const ref=collection.doc(sessionId);
+ return db.runTransaction(async tx=>{
+  const snap=await tx.get(ref);
+  if(!snap.exists)throw failure(404,"SESSION_NOT_FOUND","Session not found");
+  const data=snap.data();
+  if(!validToken(data.tokenHash,token))throw failure(403,"INVALID_SESSION_TOKEN","Invalid session token");
+  expireCheck(data);checkVersion(data);
+  if(revision!==data.revision)throw failure(409,"REVISION_CONFLICT","Read the latest revision");
+  if(data.attached?.revision!==revision || data.attached?.build!==build)
+   tx.update(ref,{attached:{revision,build,reportedAt:new Date().toISOString(),kind:"client-applied"}});
+  return {revision,accepted:true};
+ });
+}
+function canonical(input){
+ if(Array.isArray(input))return input.map(canonical);
+ if(input && typeof input==="object")return Object.fromEntries(Object.keys(input).sort().map(k=>[k,canonical(input[k])]));
+ return input;
+}
+export async function commandControlSession({sessionId,token,request,expectedRevision,requestId}){
  validateId(sessionId);
  const ref=collection.doc(sessionId);
  const windowId=new Date().toISOString().slice(0,13).replace(/[^0-9]/g,"");
@@ -79,7 +113,20 @@ export async function commandControlSession({sessionId,token,request,expectedRev
   let data=snapshot.data();
   if(!validToken(data.tokenHash,token))throw failure(403,"INVALID_SESSION_TOKEN","Invalid session token");
   expireCheck(data);
+  checkVersion(data);
   data=decodeControlCheckpoint(data);
+  let fingerprint;
+  if(requestId!==undefined){
+   if(typeof requestId!=="string"||!/^[0-9a-f-]{36}$/i.test(requestId)||!Number.isSafeInteger(expectedRevision)||expectedRevision<0)
+    throw failure(400,"INVALID_RECEIPT","A request UUID requires expectedRevision");
+   fingerprint=hash(JSON.stringify(canonical({request,expectedRevision}))).toString("hex");
+   const previous=data.receipts?.find(r=>r.id===requestId);
+   if(previous){
+    if(previous.fingerprint!==fingerprint)throw failure(409,"REQUEST_ID_CONFLICT","Use a new identifier for a new command");
+    return {sessionId,revision:previous.revision,currentRevision:data.revision,duplicate:true,mutation:false,
+      requestId,result:null,readRequired:true};
+   }
+  }
   if(expectedRevision!==undefined&&(!Number.isInteger(expectedRevision)||expectedRevision!==data.revision))
    throw failure(409,"REVISION_CONFLICT","Session revision changed; read state and retry");
   const {document:next,result,mutation}=requireSimulationControlAdapter(data.simulationId).execute(data,request);
@@ -95,11 +142,14 @@ export async function commandControlSession({sessionId,token,request,expectedRev
    tx.set(actionLimitRef,{count:spent+1,
      expiresAt:admin.firestore.Timestamp.fromMillis(Date.now()+7200e3)});
    const newExpiry=admin.firestore.Timestamp.fromMillis(Date.now()+SESSION_MINUTES*60000);
-   tx.update(ref,{checkpoint:encodeControlCheckpoint(next).checkpoint,revision:next.revision,running:next.running,
+   const lastCommand={action:request.action,revision:next.revision,requestId:requestId??null};
+   // Bound metadata. Older replays still fail the expected-revision check.
+   const receipts=requestId?[...(data.receipts??[]).slice(-31),{id:requestId,fingerprint,revision:next.revision}]:data.receipts??[];
+   tx.update(ref,{lastCommand,receipts,checkpoint:encodeControlCheckpoint(next).checkpoint,revision:next.revision,running:next.running,
     camera:next.camera,commandCount:next.commandCount,simulatedSeconds:next.simulatedSeconds,
     expiresAt:newExpiry});
   }
-  return {sessionId,revision:next.revision,mutation,result};
+  return {sessionId,revision:next.revision,mutation,result,...(requestId?{requestId}:{})};
  });
 }
 export async function deleteControlSession({sessionId,token}){

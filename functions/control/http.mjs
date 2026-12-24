@@ -1,7 +1,7 @@
 /* eslint-env node */
 import {
  getControlDescriptor,listSimulationControlAdapters,createControlSession,readControlSession,
- commandControlSession,deleteControlSession,
+ commandControlSession,deleteControlSession,acknowledgeView,
 } from "./controlService.mjs";
 
 const knownOrigins=new Set(["https://www.esbiko.com","https://esbiko.com"]);
@@ -45,11 +45,15 @@ export async function handleControlHttp(req,res){
      includeCheckpoint:req.query?.checkpoint==="1",
      sinceRevision:Number.isInteger(revision)?revision:undefined}));
    }
+   if(req.method==="POST"&&local.length===3&&local[2]==="view"){
+    if(!validBody(req))return send(res,400,{error:"INVALID_BODY"});
+    return send(res,200,await acknowledgeView({sessionId,token,revision:req.body.revision,build:req.body.build}));
+   }
    if(req.method==="POST"&&local.length===3&&local[2]==="commands"){
     if(!validBody(req)||JSON.stringify(req.body).length>16000)
      return send(res,400,{error:"INVALID_BODY"});
-    return send(res,200,await commandControlSession({sessionId,token,
-     request:req.body,expectedRevision:req.body.expectedRevision}));
+    const {expectedRevision,requestId,...request}=req.body;
+    return send(res,200,await commandControlSession({sessionId,token,request,expectedRevision,requestId}));
    }
    if(req.method==="DELETE"&&local.length===2)
     return send(res,200,await deleteControlSession({sessionId,token}));

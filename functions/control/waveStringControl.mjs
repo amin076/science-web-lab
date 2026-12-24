@@ -62,7 +62,7 @@ export function executeWaveControlCommand(doc,request){
   case "get_trajectory":{
    if(request.rodIndex!==undefined&&request.rodIndex!==1)throw failure("INVALID_ROD","Use rodIndex 1 for a string");
    const paneIndex=request.paneIndex??1,limit=request.limit??81;
-   return {document:doc,result:{paneIndex,pointsM:model.trajectory({paneIndex,limit}),
+   return {document:doc,result:{paneIndex,pointsM:limit===1?model.trajectory({paneIndex,limit:2}).slice(0,1):model.trajectory({paneIndex,limit}),
     columns:["xM","totalDisplacementM","leftM","rightM"],timeSeconds:model.snapshot().timeSeconds},mutation:false};
   }
   default:throw failure("UNSUPPORTED_ACTION","Unsupported wave command");

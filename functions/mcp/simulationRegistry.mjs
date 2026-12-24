@@ -18,7 +18,7 @@ const HTML_STANDARD_REFERENCE=Object.freeze({
  domain:"physics",topic:"mechanics",route:"/examples/html-simulation/index.html",
  runUrl:BASE_URL+"/examples/html-simulation/index.html",
  integrationLevel:"adapted",tools:["open_science_simulation","get_simulation_control_schema","create_simulation_session",...SESSION_OPERATION_TOOLS,"read_simulation_session","close_simulation_session"],
- stateSync:true,video:true,exportable:true,adapterVersion:"esbiko-html-control.v1",actions:["open","configure","readState","play","pause","reset","record","export"],parameterSchema:HTML_REFERENCE_DESCRIPTOR.schema,
+ sessionMode:"model",stateSync:true,video:true,exportable:true,adapterVersion:"esbiko-html-control.v1",actions:["open","configure","readState","play","pause","reset","record","export"],parameterSchema:HTML_REFERENCE_DESCRIPTOR.schema,
  stateSchema:{type:"object",properties:{
   position:{type:"array",items:{type:"number"},minItems:3,maxItems:3},
   velocity:{type:"array",items:{type:"number"},minItems:3,maxItems:3},
@@ -146,9 +146,10 @@ export function getSimulationProfile(id) {
     runUrl: new URL(route, BASE_URL).toString(),
     integrationLevel: manifest ? "adapted" : "universal",
     tools: sessionAdapter ? [...new Set(["open_science_simulation","create_simulation_session","close_simulation_session",
-      ...publicControlDescriptor(sessionAdapter).tools])] : [...new Set((manifest?.tools || ["open_science_simulation"]).flatMap(name =>
-      name === "control_simulation_session" ? SESSION_OPERATION_TOOLS : [name]))],
-    stateSync: manifest ? manifest.actions?.includes("configure") === true : false,
+      ...publicControlDescriptor(sessionAdapter).tools])] : ["open_science_simulation"],
+    sessionMode: !sessionAdapter?"launch":sessionAdapter.commands.includes("configure")?"model":"camera",
+    sessionVersion:sessionAdapter?.adapterVersion??null,
+    stateSync: Boolean(sessionAdapter),
     video: manifest?.video === true,
     exportable: manifest?.exportable === true,
     adapterVersion: manifest?.adapterVersion || null,

@@ -143,10 +143,10 @@ export function createServer(controlService) {
       // Keep discovery compact: full profiles include large schemas and capability
       // contracts, which can cause clients to truncate the list after a few items.
       const simulations = listSimulationProfiles()
-        .map(({id, name, domain, topic, description, integrationLevel, stateSync, video, tools}) => ({
+        .map(({id, name, domain, topic, description, integrationLevel, stateSync, sessionMode, video, tools}) => ({
           id, name, domain, topic,
           description: description.slice(0, 180),
-          integrationLevel, stateSync, video, persistentControl:tools.includes("create_simulation_session"),
+          integrationLevel, stateSync, sessionMode, video, persistentControl:tools.includes("create_simulation_session"),
         }))
         .sort((a, b) =>
           Number(b.integrationLevel === "adapted") -

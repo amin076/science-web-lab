@@ -80,7 +80,7 @@ const labs=Object.values(profiles).sort((a,b)=>a.id<b.id?-1:1).map(p=>{
   return {id,name:p.name,dimension,route,entry:refs.get(id)||'examples/html-simulation/main.js',
     subject:p.family,level:p.level,source:p.source,scope:p.limit,goal:p.goal,question:p.question,
     transfer:p.transfer,independentCheck:a,view:dimension===3?'3d-with-independent-check':'2d',
-    camera:session==='camera'?'registered':null,
+    camera:adapters.find(a=>a.id===id)?.commands.includes('set_camera')?'registered':null,
     modelVersion:model?.modelVersion??null,science:model?'proposal-tested':id===html?'standalone-reference':'legacy',
     modelContract:model?.contractVersion??null,mcp:mcp.some(v=>v.id===id),session,adapter,
     readerCandidate:p.prefix||null,assetReview:'manual',measurement:'observations.v1'};

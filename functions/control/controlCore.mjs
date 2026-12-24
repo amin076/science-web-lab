@@ -127,9 +127,9 @@ export function executeSimulationCommand(document,request){
       throw error("INVALID_LIMIT","Limit must be 1..300");
     return {document,result:{
       paneIndex:request.paneIndex??model.getParameters().selectedPane,
-      rodIndex:request.rodIndex,
+      rodIndex:request.rodIndex??1,
       pointsM:model.trajectory({paneIndex:request.paneIndex,
-        rodIndex:request.rodIndex,limit})},mutation:false};
+        rodIndex:request.rodIndex??1,limit})},mutation:false};
    }
    default:throw error("UNSUPPORTED_ACTION","Unsupported action");
   }

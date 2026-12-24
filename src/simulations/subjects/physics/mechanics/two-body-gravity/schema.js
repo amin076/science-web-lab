@@ -2,28 +2,8 @@
  * schema.js
  */
 
-export const DEFAULT_PARAMS = {
-  // Body 1
-  m1: 100, // kg
-  v1: 0, // m/s
-  ang1: 90, // degrees
-  x1: 0, // meters
-
-  // Body 2
-  m2: 10, // kg
-  v2: 12, // m/s
-  ang2: 270, // degrees
-  x2: 10, // meters
-
-  // Environment
-  G: 10, // Scaled Gravitational Constant
-
-  // Visuals
-  showVectors: true,
-  showTrail: true,
-  showCM: true, // Center of Mass
-  followCM: false, // Camera follow the center of mass
-};
+import { twoBodyDefaults as DEFAULT_PARAMS } from "../../../../../../functions/control/twoBody.mjs";
+export { DEFAULT_PARAMS };
 
 export const CONTROL_SCHEMA = [
   // --- Body 1 ---

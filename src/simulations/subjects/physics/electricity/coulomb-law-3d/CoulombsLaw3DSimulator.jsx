@@ -1,3 +1,6 @@
+import {properties as schema} from "../../../../../../functions/control/coulombParameters.mjs";
+import {useRemoteSimulationSession} from "@/platform/control/useRemoteSimulationSession.js";
+import {publishCameraSnapshot,clearCameraSnapshot} from "@/platform/agent/cameraSessionBus.js";
 // src/components/features/electricity/CoulombsLaw3DSimulator.jsx
 import React, { useRef, useLayoutEffect, useMemo, useState, useEffect } from "react";
 import { readEmbeddedMcpParameters } from "@/platform/agent";
@@ -243,15 +246,21 @@ const ForceArrows = ({ pos1, pos2, force }) => {
     const dirArrow1 = isRepulsive ? dir2to1 : dir1to2;
     const dirArrow2 = isRepulsive ? dir1to2 : dir2to1;
 
-    const length = Math.min(Math.max(force.magnitude * 0.5, 1.5), 6);
+    // Direction cues, not to scale. At close separation even short inward
+    // arrows cross or disappear inside the spheres. Place the incoming tips
+    // just outside the surfaces instead, with the same force directions.
+    const gap = v1.distanceTo(v2);
+    const outside = !isRepulsive && gap < 3;
+    const length = isRepulsive || outside ? 2.2 : Math.min(2.2, 0.45 * gap);
+    const originOffset = outside ? -(length + 0.58) : 0;
     const color = isRepulsive ? 0xff6b6b : 0x4ecdc4;
 
-    arrow1Ref.current.position.copy(v1);
+    arrow1Ref.current.position.copy(v1).addScaledVector(dirArrow1,originOffset);
     arrow1Ref.current.setDirection(dirArrow1);
     arrow1Ref.current.setLength(length, length * 0.3, length * 0.15);
     arrow1Ref.current.setColor(color);
 
-    arrow2Ref.current.position.copy(v2);
+    arrow2Ref.current.position.copy(v2).addScaledVector(dirArrow2,originOffset);
     arrow2Ref.current.setDirection(dirArrow2);
     arrow2Ref.current.setLength(length, length * 0.3, length * 0.15);
     arrow2Ref.current.setColor(color);
@@ -305,6 +314,20 @@ const CoulombsLaw3DSimulator = () => {
     setShowFlux,
   } = useElectromagnetism();
 
+  const [revision,setRevision]=useState(null);
+  const remote=useRemoteSimulationSession(snapshot=>{
+    if(snapshot.simulationId!=="physics.electricity.coulomb-law-3d" || !snapshot.parameters ||
+       typeof snapshot.parameters.q1!=="number") throw new Error("Incompatible electrostatics session");
+    const p=snapshot.parameters;
+    pauseSimulation();
+    setQ1(p.q1);setQ2(p.q2);setShowField(p.showField);setShowFlux(p.showFlux);
+    for(const axis of ["x","y","z"]){
+      updatePos1(axis,p[axis+"1"]);updatePos2(axis,p[axis+"2"]);
+    }
+    publishCameraSnapshot(snapshot);
+    setRevision(snapshot.revision);
+  });
+  useEffect(()=>()=>clearCameraSnapshot(),[]);
   const initialMcp = useMemo(
     () => readEmbeddedMcpParameters("physics.electricity.coulomb-law-3d", {}),
     [],
@@ -319,18 +342,6 @@ const CoulombsLaw3DSimulator = () => {
 
   useEffect(() => {
     const controller = new AbortController();
-    const schema = {
-      q1: { type: "number", minimum: -10, maximum: 10 },
-      q2: { type: "number", minimum: -10, maximum: 10 },
-      x1: { type: "number", minimum: -8, maximum: 8 },
-      y1: { type: "number", minimum: -5, maximum: 5 },
-      z1: { type: "number", minimum: -8, maximum: 8 },
-      x2: { type: "number", minimum: -8, maximum: 8 },
-      y2: { type: "number", minimum: -5, maximum: 5 },
-      z2: { type: "number", minimum: -8, maximum: 8 },
-      showField: { type: "boolean" },
-      showFlux: { type: "boolean" },
-    };
     const configure = (values) => {
       if (!values || typeof values !== "object" || Array.isArray(values)) {
         throw new Error("Expected Coulomb 3D configuration object.");
@@ -357,7 +368,7 @@ const CoulombsLaw3DSimulator = () => {
       return { accepted: values };
     };
     // Initial MCP values are applied to the same hook as manual input.
-    if (Object.keys(initialMcp.values).length) configure(initialMcp.values);
+    if (!remote.requested && Object.keys(initialMcp.values).length) configure(initialMcp.values);
     const empty = { type: "object", properties: {}, additionalProperties: false };
     const tools = [
       {
@@ -401,10 +412,10 @@ const CoulombsLaw3DSimulator = () => {
         }),
       },
     ];
-    registerWebMcpTools({ modelContext: getDocumentModelContext(), tools, signal: controller.signal })
+    registerWebMcpTools({ modelContext: getDocumentModelContext(), tools:remote.requested?tools.slice(0,1):tools, signal: controller.signal })
       .catch((error) => { if (!controller.signal.aborted) console.warn("Coulomb3D WebMCP:", error); });
     return () => controller.abort();
-  }, [initialMcp]);
+  }, [initialMcp,remote.requested]);
 
   const sphere1Color = q1 === 0 ? "#94a3b8" : q1 > 0 ? "#ff4444" : "#4444ff";
   const sphere2Color = q2 === 0 ? "#94a3b8" : q2 > 0 ? "#ff4444" : "#4444ff";
@@ -493,7 +504,16 @@ const CoulombsLaw3DSimulator = () => {
           </div>
 
           <div className="lg:col-span-1">
+            {remote.requested && <div role="status" className="mb-3 p-3 rounded-lg text-sm bg-slate-900 text-white"
+              data-electrostatic-session="" data-revision={revision} data-newtons={revision===null?undefined:force.newtons}
+              data-distance={revision===null?undefined:distance} data-direction={revision===null?undefined:force.direction}>
+              Static charges · {remote.status}
+              {revision!==null && <div>q₁ {q1} µC · q₂ {q2} µC · {distance.toFixed(3)} m · {force.valid?force.newtons.toPrecision(5)+" N · "+force.direction:"Undefined force"}</div>}
+              <div>Change values in the private session. Open a local lab for animated motion.</div>
+            </div>}
+            <p className="mb-2 text-sm text-slate-200">Arrows show direction only. Read force in newtons.</p>
             <CoulombsLawControls
+              readOnly={remote.requested}
               q1={q1}
               setQ1={setQ1}
               q2={q2}

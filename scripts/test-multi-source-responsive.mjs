@@ -69,7 +69,13 @@ try {
       assert.equal(initial.data.sources.length, 2);
       assert.equal((await execute(page, "configure_multi_source", { renderMode: "water", waveSpeed: 22, bloom: 1.5 })).ok, true);
       assert.equal((await execute(page, "add_multi_source_source", { x: 0.24, y: 0.63, frequency: 1.9, motion: "horizontal" })).ok, true);
-      await page.waitForTimeout(200);
+      // The tool acknowledges dispatch before React commits the new state.
+      await page.waitForFunction(async () => {
+        const snapshot = JSON.parse(await window.__multiWaveTools.get_multi_source_state.execute({}));
+        return snapshot.ok && snapshot.data.sources.length === 3 &&
+          snapshot.data.renderMode === "water" && snapshot.data.medium.waveSpeed === 22 &&
+          snapshot.data.waterStyle.bloom === 1.5;
+      }, null, { timeout: 10000 });
       const after = await execute(page, "get_multi_source_state");
       assert.equal(after.data.renderMode, "water");
       assert.equal(after.data.medium.waveSpeed, 22);
@@ -79,7 +85,10 @@ try {
       assert.equal((await execute(page, "update_multi_source_source", { sourceId: newId, amplitude: 3.2 })).ok, true);
       assert.equal((await execute(page, "remove_multi_source_source", { sourceId: newId })).ok, true);
       assert.equal((await execute(page, "set_multi_source_playback", { action: "pause" })).ok, true);
-      await page.waitForTimeout(200);
+      await page.waitForFunction(async () => {
+        const snapshot = JSON.parse(await window.__multiWaveTools.get_multi_source_state.execute({}));
+        return snapshot.ok && snapshot.data.running === false && snapshot.data.sources.length === 2;
+      }, null, { timeout: 10000 });
       assert.equal((await execute(page, "get_multi_source_state")).data.running, false);
       assert.equal((await execute(page, "set_multi_source_playback", { action: "run" })).ok, true);
     }

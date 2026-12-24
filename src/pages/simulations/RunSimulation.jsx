@@ -51,7 +51,7 @@ export default function RunSimulation() {
       edges={[]}
       sx={{ height: "100dvh", overflow: "hidden" }}
     >
-      {threeCameraIds.includes(id) && <RemoteCameraRouteBridge key={id}/>}
+      {threeCameraIds.includes(id) && id!=="physics.electricity.coulomb-law-3d" && <RemoteCameraRouteBridge key={id}/>}
       <SimulationLayout
         onBack={handleBack}
         fullHeight

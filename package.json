@@ -35,7 +35,7 @@
     "test:compound-pendulum": "node scripts/test-compound-pendulum.mjs",
     "test:compound-comparison": "node scripts/test-compound-comparison.mjs",
     "control:prepare": "node scripts/pack-simulation-control-engine.cjs",
-    "test:control": "npm run control:prepare && node scripts/test-simulation-control.mjs"
+    "test:control": "npm run control:prepare && node scripts/test-simulation-control.mjs && node scripts/test-session-recovery.mjs && node scripts/test-two-body-session.mjs && node scripts/test-private-session.mjs"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",

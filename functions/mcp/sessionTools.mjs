@@ -8,7 +8,7 @@ const readAnnotations={readOnlyHint:true,destructiveHint:false,openWorldHint:fal
 const writeAnnotations=destructiveHint=>({readOnlyHint:false,destructiveHint,openWorldHint:false});
 const credentials={sessionId:z.string().uuid(),token:z.string().regex(/^[0-9a-f]{64}$/)};
 const parameters=z.record(z.string(),z.union([z.number(),z.boolean(),z.string()]));
-const revision={expectedRevision:z.number().int().min(0).optional()};
+const revision={requestId:z.string().uuid().optional().describe("Unique per change. Pair with expectedRevision. On a timeout read session state before retrying."),expectedRevision:z.number().int().min(0).optional()};
 
 export function registerSimulationSessionTools(server,service=controlService){
   server.registerTool("get_simulation_control_schema",{
@@ -80,16 +80,16 @@ export function registerSimulationSessionTools(server,service=controlService){
       title:operation.title,description:operation.description,
       inputSchema:z.object({...credentials,...operation.fields,...(operation.readOnly?{}:revision)}).strict(),
       annotations:operation.readOnly?readAnnotations:writeAnnotations(operation.destructive),
-    },async({sessionId,token,expectedRevision,...input})=>{
-      const response=await service.commandControlSession({sessionId,token,expectedRevision,
+    },async({sessionId,token,expectedRevision,requestId,...input})=>{
+      const response=await service.commandControlSession({sessionId,token,expectedRevision,requestId,
         request:{action:operation.action,...input}});
       return {structuredContent:response,content:[{type:"text",text:
-        operation.title+" completed at session revision "+response.revision+"."}]};
+        response.duplicate?"Already applied. Read current session state before continuing.":operation.title+" completed at session revision "+response.revision+"."}]};
     });
   }
   server.registerTool("read_simulation_session",{
     title:"Read simulation measurements",
-    description:"Only read the current measured physical state, elapsed simulation time, parameters and revision of one private session. Returns positions, velocities and energy where the model supports them. Does not change the experiment or refresh its expiry.",
+    description:"Read authoritative model state and revision. A view receipt is a client report, never proof of visible pixels. Read the measured physical state, elapsed simulation time, parameters and revision of one private session. Returns positions, velocities and energy where the model supports them. Does not change the experiment or refresh its expiry.",
     inputSchema:z.object(credentials).strict(),annotations:readAnnotations,
   },async args=>({structuredContent:await service.readControlSession(args),
     content:[{type:"text",text:"Current simulation measurements returned without changing the experiment."}]}));

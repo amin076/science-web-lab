@@ -1,6 +1,6 @@
 {
   "schema": "esbiko.lab.v1",
-  "revision": "7a5d7c82db33bf6283d07438285f553b88ed03fc2764a5e44d4793e13aba86e0",
+  "revision": "60a819d45fed190592ad70e30b5ffe0888b68185d484a493235da06341a28698",
   "labs": [
     {
       "id": "astronomy.kepler-lab",
@@ -135,7 +135,7 @@
         "assumptions": "Use a fixed Sun, test-mass planets and Earth as the period reference. Display scale is illustrative."
       },
       "view": "3d-with-independent-check",
-      "camera": null,
+      "camera": "registered",
       "modelVersion": null,
       "science": "legacy",
       "modelContract": null,
@@ -171,7 +171,7 @@
         "assumptions": "Hold the semi-major axis at 1 AU. Model orbit, no calendar ephemeris."
       },
       "view": "3d-with-independent-check",
-      "camera": null,
+      "camera": "registered",
       "modelVersion": null,
       "science": "legacy",
       "modelContract": null,
@@ -315,7 +315,7 @@
         "assumptions": "Remove the central quarter of every retained triangle at each iteration."
       },
       "view": "2d",
-      "camera": null,
+      "camera": "registered",
       "modelVersion": null,
       "science": "legacy",
       "modelContract": null,
@@ -351,7 +351,7 @@
         "assumptions": "Fix radius at one. Sum equal triangles about the centre."
       },
       "view": "2d",
-      "camera": null,
+      "camera": "registered",
       "modelVersion": "1.0.0",
       "science": "proposal-tested",
       "modelContract": "esbiko.science.v1",
@@ -608,8 +608,8 @@
       "science": "proposal-tested",
       "modelContract": "esbiko.science.v1",
       "mcp": true,
-      "session": "camera",
-      "adapter": "esbiko-universal-three-camera.v1",
+      "session": "model",
+      "adapter": "esbiko-coulomb-static.v1",
       "readerCandidate": "esbiko_coulomb3d",
       "assetReview": "manual",
       "measurement": "observations.v1"
@@ -747,7 +747,7 @@
         "assumptions": "One uniform rod, end pivot, small angle and g = 9.81 m/s². This limit excludes chaotic chains."
       },
       "view": "2d",
-      "camera": null,
+      "camera": "registered",
       "modelVersion": null,
       "science": "legacy",
       "modelContract": null,
@@ -891,7 +891,7 @@
         "assumptions": "Launch at 20 m/s, level ground, no drag, g = 9.81 m/s²."
       },
       "view": "2d",
-      "camera": null,
+      "camera": "registered",
       "modelVersion": null,
       "science": "standalone-reference",
       "modelContract": null,
@@ -1035,7 +1035,7 @@
         "assumptions": "Point mass, g = 9.81 m/s² and no damping. Compare small releases to this approximation."
       },
       "view": "2d",
-      "camera": null,
+      "camera": "registered",
       "modelVersion": "1.0.0",
       "science": "proposal-tested",
       "modelContract": "esbiko.science.v1",
@@ -1148,8 +1148,8 @@
       "science": "legacy",
       "modelContract": null,
       "mcp": true,
-      "session": "none",
-      "adapter": null,
+      "session": "model",
+      "adapter": "esbiko-two-body-session.v1",
       "readerCandidate": null,
       "assetReview": "manual",
       "measurement": "observations.v1"
@@ -1359,7 +1359,7 @@
         "assumptions": "Reference one uncoupled small-angle pendulum, g = 9.81 m/s². Energy exchange requires coupling."
       },
       "view": "2d",
-      "camera": null,
+      "camera": "registered",
       "modelVersion": null,
       "science": "legacy",
       "modelContract": null,
@@ -1431,7 +1431,7 @@
         "assumptions": "Consider one pass along a uniform 6 m string before reflection."
       },
       "view": "2d",
-      "camera": null,
+      "camera": "registered",
       "modelVersion": null,
       "science": "legacy",
       "modelContract": null,
