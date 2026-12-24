@@ -1,3 +1,4 @@
+import {useOrbitOverride} from "@/platform/control/useOrbitOverride.js";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { landerScenePosition, padSceneX } from "./sceneMath";
@@ -12,9 +13,10 @@ export default function MoonCamera({
   controlsActive = false,
 }) {
   const { camera, controls } = useThree();
+  const remoteOrbit = useOrbitOverride();
 
   useFrame((frameState, delta) => {
-    if (!state) return;
+    if (!state || remoteOrbit.current) return;
 
     const [landerX, landerY] = landerScenePosition(state);
     const padX = padSceneX(state);

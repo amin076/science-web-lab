@@ -9,6 +9,7 @@ export const space = {
     notes: "Changing launch conditions restarts the Kepler engine. Read radius r, speed v, sector area, orbit elements and time in scaled model units. Reset after a crash.",
   },
   "astronomy.space.earth-orbit-lab": {
+    autoFollow: true,
     keys: ["simMode", "timeScale", "showTrails", "showVectors", "showLOS", "showOrbits",
       "showOnlyVisible", "showMoon", "showLagrangePoints", "showLabels", "telescopeLat",
       "telescopeLon", "earthRotationOn", "focusTarget"],
@@ -42,6 +43,7 @@ export const space = {
     notes: "Read totalStages for each subject. Index starts at zero. Stages have individual geological dates, autoplay advances every 2.6 seconds. Reset rewinds the chosen timeline.",
   },
   "physics.challenges.moon-lander": {
+    autoFollow: true,
     keys: ["mainThrust", "rotateLeft", "rotateRight"], playback: true, advance: true, probe: { mainThrust: true },
     notes: "Control inputs stay active until set false or reset. Play to fly. Read lander state, mission clock, landing pad and thresholds. Reset after landing or crash.",
   },

@@ -34,13 +34,17 @@ export function useLiveControls(id,controls){
       try{
         if(["initialize","configure","reset","advance"].includes(event.action)&&current.current.pause)
           await run("pause");
+        if(event.restoreTracking){
+          publishCameraSnapshot({camera:event.restoreTracking,revision:event.revision});
+          await settle();
+        }
         switch(event.action){
           case "initialize":case "configure":
             if(Object.keys(event.parameters).length)await run("configure",event.parameters);
             break;
           case "set_camera":{
             const plane=snapshot.cameraMode==="plane";
-            flushSync(()=>publishCameraSnapshot({camera:{...event.camera,plane},revision:event.revision}));
+            flushSync(()=>publishCameraSnapshot({camera:{...event.camera,plane,manualOrbit:!plane},revision:event.revision}));
             await settle();
             if(plane){
               const actual=JSON.parse(document.querySelector(".lab-live[data-plane-view]")?.dataset.planeView??"null");

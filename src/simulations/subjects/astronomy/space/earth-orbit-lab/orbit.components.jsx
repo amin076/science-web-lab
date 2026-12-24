@@ -1,3 +1,4 @@
+import {useOrbitOverride} from "@/platform/control/useOrbitOverride.js";
 // src/simulations/subjects/astronomy/space/earth-orbit-lab/orbit.components.jsx
 
 import React, { useMemo, useRef, useEffect } from "react";
@@ -24,6 +25,7 @@ export function CameraController({
   const previousId = useRef(null);
 
   const userInteractingRef = useRef(false);
+  const remoteOrbit = useOrbitOverride();
 
   useEffect(() => {
     const controls = controlsRef.current;
@@ -86,6 +88,10 @@ export function CameraController({
     const controls = controlsRef.current;
     if (!controls) return;
 
+    if (remoteOrbit.current) {
+      userInteractingRef.current = false;
+      return;
+    }
     const focusChanged = focusedBodyId !== previousId.current;
 
     // If user moved mouse, keep manual camera.

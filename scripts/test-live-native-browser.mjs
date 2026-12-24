@@ -33,7 +33,10 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
 const out=resolve(process.env.LAB_OUTPUT??"artifacts/live-native");
 // LAB_NUMERICAL=1 runs four independent quantitative examples in fresh sessions.
 const numerical=process.env.LAB_NUMERICAL==="1";
-const ids=numerical?["physics.electricity.circuits","physics.mechanics.spring-mass",
+// Read the actual three-dimensional camera panel. An accepted target alone
+// cannot catch a local tracking controller taking the view back.
+const orbitAudit=process.env.LAB_ORBIT==="1";
+const ids=orbitAudit?Object.keys(liveSpecs).filter(id=>service.getControlDescriptor(id).cameraMode==="orbit"):numerical?["physics.electricity.circuits","physics.mechanics.spring-mass",
   "physics.acoustics.doppler","physics.electricity.coulomb-law-2d"]:
   process.argv.length>2?[...new Set(process.argv.slice(2))]:Object.keys(liveSpecs);
 for(const id of ids)assert(Object.hasOwn(liveSpecs,id),"Unknown live lab: "+id);
@@ -124,7 +127,48 @@ async function audit(id){
     const first=await observe("initialize");
     const frame=page.frames().find(f=>f.url().includes("/experiments/"));
     assert(frame&&!frame.url().includes(token),"Missing private lab frame");
-    if(numerical){
+    if(orbitAudit){
+      await frame.locator("[data-lab-guide]").click({timeout});
+      await frame.locator("[data-lab-view]").click({timeout});
+      const panel=frame.locator('[data-testid="lab-camera-controls"]');
+      await panel.scrollIntoViewIfNeeded();
+      const read=async()=>{
+        const str=await panel.textContent();
+        const pos=str.match(/Position \(([^)]+)\)/);
+        const dist=str.match(/Distance ([\d.e+-]+)/);
+        return pos&&dist?{position:pos[1],distance:Number(dist[1])}:null;
+      };
+      async function until(pred){
+        const start=Date.now();
+        while(Date.now()-start<timeout){
+          const state=await read();
+          if(state&&pred(state))return state;
+          await wait(400);
+        }
+        throw Error("No measured view change before deadline");
+      }
+      stage="view-init";
+      result.before=await until(a=>a.distance>0);
+      await observe("set_camera",{camera:{yawDegrees:35,zoom:1.3,durationSeconds:0}});
+      result.after=await until(a=>a.position!==result.before.position);
+      await wait(1500);
+      result.holdStart=await read();
+      await wait(1800);
+      result.holdEnd=await read();
+      assert.notEqual(result.holdEnd.position,result.before.position);
+      assert.deepEqual(result.holdEnd,result.holdStart,"Automatic tracking reclaimed the camera");
+      await observe("set_camera",{camera:{yawDegrees:10,zoom:1.04,durationSeconds:0}});
+      result.second=await until(a=>a.position!==result.holdEnd.position);
+      const ratio=result.holdEnd.distance/result.second.distance;
+      assert(Math.abs(ratio-1.04/1.3)<.003,"Incorrect zoom "+ratio);
+      if(spec.autoFollow){
+        const release=id==="astronomy.space.earth-orbit-lab"
+          ? await observe("configure",{parameters:{focusTarget:"moon"}})
+          : await observe("reset");
+        assert.equal(release.camera.zoom,1);
+        result.tracking=await until(a=>a.position!==result.second.position);
+      }
+    }else if(numerical){
       const config=parameters=>observe('configure',{parameters});
       const advance=async()=> (await observe('advance',{seconds:.25})).state;
       function check(actual,expected,tolerance){

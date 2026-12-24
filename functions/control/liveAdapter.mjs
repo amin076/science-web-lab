@@ -39,7 +39,8 @@ export function liveAdapter(id){
     clock:spec.playback?"native-browser-playback":"static",schema:{type:"object",properties,additionalProperties:false},
     commands,transport:["http","mcp"],supportedMedia:{serverVideoCapture:false},
     units:spec.notes,cameraMode:cam?"orbit":"plane",
-    cameraControls:cam?"Orbit yaw/pitch in degrees, zoom 0.2 to 8, durationSeconds 0 to 30.":
+    cameraControls:cam?"Orbit yaw/pitch in degrees, zoom 0.2 to 8, durationSeconds 0 to 30."+
+      (spec.autoFollow?" A camera command holds the view. Reset or select a new focus target to resume tracking.":""):
       "Magnify the visible lab panel, not model coordinates. Zoom 1–4. While zoomed, pan using x/y from -1 to 1. Zoom 1 restores local interaction.",
     ...(spec.advance?{stepSeconds:1/60}:{}),limits:{maxCommands:80,maxSamples:12,...(spec.advance?{maxAdvanceSeconds:2}:{})},
     protocol:"Create a session and keep the panel visible. Changes are queued. Read until delivery=observed for the matching revision. state contains browser reports, never inferred results. Configuration pauses playback. Reset invokes the lab reset. Reload reconstructs commands, not elapsed motion. Samples are coarse browser observations."};
@@ -106,6 +107,10 @@ export function liveAdapter(id){
         if(!Number.isFinite(request.seconds)||request.seconds<=0||request.seconds>2)invalid("Invalid duration");
         event.seconds=request.seconds;next.running=false;
       }else next.running=action==="play";
+      if(spec.autoFollow && (action==="reset" || (action==="configure" && event.parameters.focusTarget!==undefined))){
+        next.camera=cam.create().camera;
+        event.restoreTracking=next.camera;
+      }
       const events=[...(doc.checkpoint.events??[]),event];
       if(Buffer.byteLength(JSON.stringify(events))>100000)invalid("Command log full. Start a new session.");
       next.checkpoint.events=events;
