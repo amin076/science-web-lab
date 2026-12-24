@@ -9,6 +9,7 @@ import Capture from './Capture.jsx';
 import Notebook from './Notebook.jsx';
 import Reference from './Reference.jsx';
 import './lab.css';
+import {OrbitMapMode} from './OrbitMapMode.js';
 
 class Recovery extends React.Component {
   state={error:false};
@@ -60,7 +61,14 @@ export default function LabFrame({id,onBack,children}) {
   const [tab,setTab]=useState('Guide'),[notice,announce]=useState('');
   const [recording,setRecording]=useState(false),[full,setFull]=useState(false);
   const [generation,restart]=useState(0);
-  const [fallback,setFallback]=useState(()=>p.dimension===3&&!webGLAvailable()?'WebGL 2 is unavailable.':'');
+  const orbit=id==='astronomy.space.solar-system-v2';
+  const [mapOnly,setMapOnly]=useState(false);
+  // Let the orbital model choose its own working renderer on first mount.
+  const [fallback,setFallback]=useState(()=>!orbit&&p.dimension===3&&!webGLAvailable()?'WebGL 2 is unavailable.':'');
+  function recover(reason){
+    if(orbit&&!mapOnly){setMapOnly(true);restart(n=>n+1);return}
+    setFallback(reason);
+  }
   const close=()=>{dialog.current?.close();opener.current?.focus()};
   const open=(next,from)=>{
     if(from)opener.current=from;
@@ -74,7 +82,10 @@ export default function LabFrame({id,onBack,children}) {
   };
   useEffect(()=>{
     const live=rootRef.current;
-    function lost(event){event.preventDefault();setFallback('The graphics context was lost.')}
+    function lost(event){
+      if(!event.target?.isConnected)return;
+      event.preventDefault();recover('The graphics context was lost.');
+    }
     function toggle(e){
       if(e.key==='F2'&&!e.repeat){e.preventDefault();if(dialog.current?.open)close();else open('Guide',document.activeElement)}
     }
@@ -83,7 +94,7 @@ export default function LabFrame({id,onBack,children}) {
     window.addEventListener('keydown',toggle);
     document.addEventListener('fullscreenchange',sync);
     return ()=>{live?.removeEventListener('webglcontextlost',lost,true);window.removeEventListener('keydown',toggle);document.removeEventListener('fullscreenchange',sync)};
-  },[]);
+  },[mapOnly]);
   async function fullscreen(){
     try{if(full)await document.exitFullscreen();else await frame.current.requestFullscreen()}
     catch{open('View');announce('Full screen is unavailable in this browser or embed.')}
@@ -99,11 +110,13 @@ export default function LabFrame({id,onBack,children}) {
     </div>
     <div className="lab-stage">
       <div ref={rootRef} className="lab-live" hidden={!!fallback}>
-        {!fallback&&<Recovery key={generation} onError={()=>setFallback('The interactive view could not start.')}>{children}</Recovery>}
+        {!fallback&&<Recovery key={generation} onError={()=>recover('The interactive view could not start.')}>
+          <OrbitMapMode.Provider value={mapOnly}>{children}</OrbitMapMode.Provider>
+        </Recovery>}
       </div>
       {fallback&&<div className="lab-fallback"><div className="lab-content">
         <h2>{p.name}</h2><p role="status">{fallback} Use the independent 2D check below. Retrying starts a new scene and preserves your notebook.</p>
-        <button type="button" onClick={()=>{if(p.dimension===3&&!webGLAvailable())return setFallback('WebGL 2 is still unavailable.');restart(n=>n+1);setFallback('')}}>Retry original view</button>
+        <button type="button" onClick={()=>{if(p.dimension===3&&!webGLAvailable())return setFallback('WebGL 2 is still unavailable.');setMapOnly(false);restart(n=>n+1);setFallback('')}}>Retry original view</button>
         <Reference {...{profile:p, value,setValue,save}}/><p role="status">{notice}</p>
       </div></div>}
     </div>

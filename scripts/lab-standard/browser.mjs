@@ -97,6 +97,16 @@ try{
     }
   });
   for(const lab of receipt.labs.filter(l=>l.dimension===3))await run('no-webgl',lab,async(p,r)=>{
+    if(lab.id==='astronomy.space.solar-system-v2'){
+      await p.locator('[data-orbit-map="2d"]').waitFor();
+      await p.locator('[data-agent-action="pause"]').click();
+      await p.locator('[data-agent-action="play"]').waitFor();
+      await p.locator('[data-lab-guide]').click();
+      await p.locator('[data-lab-reference]').click();
+      const ref=p.locator('dialog [data-lab-add]').first();
+      await ref.click();await p.getByText(/Saved observation 1/).waitFor();
+      r.map2d=true;return;
+    }
     const f=p.locator('.lab-fallback');
     await f.waitFor();assert.equal(await p.locator('.lab-live canvas').count(),0);
     const slider=f.locator('input[type=range]'),out=f.locator('output');

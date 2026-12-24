@@ -20,12 +20,15 @@ for(const [key,value] of Object.entries({VITE_FIREBASE_API_KEY:"test-only-not-a-
   VITE_FIREBASE_APP_ID:"1:123:web:test"}))process.env[key]||=value;
 const server=await createServer({server:{host:"127.0.0.1",port:4186,strictPort:true,hmr:false,watch:null},logLevel:"error"});
 await server.listen();
-const url=`http://127.0.0.1:4186/experiments/${id}/run?embed=mcp-app&mcp.focusTarget=earth&mcp.showTrails=false`;
+const url=`http://127.0.0.1:4186/experiments/${id}/run?labPrivate=1&embed=mcp-app&mcp.focusTarget=earth&mcp.showTrails=false`;
 try{
   for(const engine of [firefox,webkit,chromium]){
     const browser=await engine.launch(engine===chromium?{args:["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]}:{});
     try{
       const page=await browser.newPage({serviceWorkers:"block",viewport:{width:375,height:740}});
+      // Software GPU contexts can stall after a resize. Keep real, actionable
+      // clicks and all state assertions, with the same bound as first paint.
+      page.setDefaultTimeout(90000);
       await page.route("**/*",route=>new URL(route.request().url()).origin===new URL(url).origin?route.continue():route.abort());
       const errors=[];
       page.on("pageerror",error=>{console.error(error.message);errors.push(error.message);});
@@ -37,13 +40,32 @@ try{
         }});
       });
       await page.goto(url,{waitUntil:"domcontentloaded",timeout:90000});
-      const ready=()=>page.waitForFunction(async()=> {
-        const read=window.labTools?.get_solar_system_state;
-        if(!read)return false;
-        const data=JSON.parse(await read.execute({})).data;
-        return data?.positions?.earth && data.elapsedSeconds>0;
-      },null,{timeout:90000});
-      await ready();
+      // Resolve each asynchronous tool read before checking its value. A
+      // Promise is truthy even while a lazy route has no controls or clock.
+      const observed=async (predicate,label)=>{
+        const deadline=Date.now()+90000;
+        do{
+          const data=await page.evaluate(async()=>{
+            const tool=window.labTools?.get_solar_system_state;
+            if(!tool)return null;
+            return JSON.parse(await tool.execute({})).data??null;
+          });
+          if(data&&predicate(data))return data;
+          await page.waitForTimeout(100);
+        }while(Date.now()<deadline);
+        throw Error("Solar observation timed out: "+label);
+      };
+      const ready=async()=>{
+        await page.locator('[data-agent-action="pause"]').first().waitFor({state:"visible"});
+        return observed(s=>s.positions?.earth && s.elapsedSeconds>0,"running orbit");
+      };
+      try{await ready()}catch(error){
+        console.error(engine.name(),"startup",await page.evaluate(()=>({
+          tools:Object.keys(window.labTools),controls:[...document.querySelectorAll("[data-agent-action]")].map(x=>x.dataset.agentAction),
+          view:document.body.innerText.slice(0,420)
+        })));
+        throw error;
+      }
       const fallback=!!(await page.locator("[data-orbit-map]").count());
       console.log(engine.name(),fallback?"2D":"3D","mounted");
       if(engine===chromium)assert.equal(fallback,false);
@@ -58,10 +80,10 @@ try{
       assert.equal((await read()).phaseSeconds,paused.phaseSeconds);
       await page.locator("summary").filter({hasText:"Solar System V2"}).click();
       await page.locator('input[type="date"]').first().fill("2000-03-01");
-      await page.waitForFunction(async()=>JSON.parse(await window.labTools.get_solar_system_state.execute({})).data.epochDays===60);
+      await observed(s=>s.epochDays===60,"epoch 60");
       await page.setViewportSize({width:844,height:390});
       await action("reset");
-      await page.waitForFunction(async()=>JSON.parse(await window.labTools.get_solar_system_state.execute({})).data.epochDays===0);
+      await observed(s=>s.epochDays===0,"epoch 0");
       await action("play");
       await ready();
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));

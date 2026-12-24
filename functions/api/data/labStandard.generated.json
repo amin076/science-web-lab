@@ -1,6 +1,6 @@
 {
   "schema": "esbiko.lab.v1",
-  "revision": "60a819d45fed190592ad70e30b5ffe0888b68185d484a493235da06341a28698",
+  "revision": "8ee8dbc365d344feb6ce5936b7851bcd5a6460ba6f7d08bbb3de7387e6dbba74",
   "labs": [
     {
       "id": "astronomy.kepler-lab",

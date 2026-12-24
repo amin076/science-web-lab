@@ -7,7 +7,7 @@ const solarId=process.env.SOLAR_V2==="1"?"astronomy.space.solar-system-v2":"astr
 const baseUrl = process.env.ESBIKO_TEST_BASE_URL || "http://127.0.0.1:4173";
 const embeddedPath =
   `/experiments/${solarId}/run` +
-  "?embed=mcp-app" +
+  "?labPrivate=1&embed=mcp-app" +
   "&mcp.speed=5" +
   "&mcp.scaleMode=educational" +
   "&mcp.focusTarget=earth" +

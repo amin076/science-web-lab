@@ -885,14 +885,17 @@ function SolarSystemSceneXR({
 /* ------------------------------------------------------------------ */
 /* MAIN COMPONENT */
 /* ------------------------------------------------------------------ */
-export default function SolarSystemSimulator({v2=false}) {
+export default function SolarSystemSimulator({v2=false,mapOnly=false}) {
   const simulationId=v2?"astronomy.space.solar-system-v2":"astronomy.space.solar-system";
   const isMobile = useMediaQuery("(max-width: 1023px)");
   const [has3D]=useState(()=>{
     if(!v2)return true;
-    const gl=document.createElement("canvas").getContext("webgl2");
-    gl?.getExtension("WEBGL_lose_context")?.loseContext();
-    return !!gl;
+    if(mapOnly)return false;
+    try{
+      const gl=document.createElement("canvas").getContext("webgl2");
+      gl?.getExtension("WEBGL_lose_context")?.loseContext();
+      return !!gl;
+    }catch{return false;}
   });
   const initialMcpRef = useRef(null);
   const initialVideoRequestRef = useRef(null);
