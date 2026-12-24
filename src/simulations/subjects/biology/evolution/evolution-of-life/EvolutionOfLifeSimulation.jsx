@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 import { readEmbeddedMcpParameters } from "@/platform/agent";
 import { createSafeToolExecutor, registerWebMcpTools, getDocumentModelContext } from "@/webmcp/registerWebMcpTools.js";
 ﻿import { useEffect, useMemo, useRef, useState } from "react";
@@ -62,6 +63,33 @@ export default function EvolutionOfLifeSimulation() {
     setIsPlaying(false);
     setStageIndex(0);
   };
+
+  useLiveControls("evolution-of-life", {
+    read: () => {
+      const stage = subjectTimeline[currentIndex];
+      return {
+        running: isPlaying, parameters: { subjectId: selectedSubjectId, stageIndex: currentIndex },
+        totalStages: subjectTimeline.length, stageIntervalMs: AUTOPLAY_INTERVAL_MS,
+        stage: stage && { id: stage.id, title: stage.title, time: stage.time, era: stage.era,
+          millionYearsAgo: stage.millionYearsAgo, summary: stage.summary },
+      };
+    },
+    configure: ({ subjectId = selectedSubjectId, stageIndex }) => {
+      const next = evolutionSubjects.find(item => item.id === subjectId);
+      const index = stageIndex ?? (subjectId === selectedSubjectId ? currentIndex : 0);
+      if (!next || !Number.isInteger(index) || index < 0 || index >= next.timeline.length) {
+        throw Error("Read the selected timeline length before choosing a stage.");
+      }
+      setSelectedSubjectId(subjectId);
+      setStageIndex(index);
+    },
+    play: () => {
+      if (currentIndex === subjectTimeline.length - 1) setStageIndex(0);
+      setIsPlaying(true);
+    },
+    pause: () => setIsPlaying(false),
+    reset: handleReset,
+  });
 
   const live=useRef({});
   live.current={subjectId:selectedSubjectId,stageIndex:currentIndex,playing:isPlaying,totalStages:subjectTimeline.length,stage:subjectTimeline[currentIndex]};

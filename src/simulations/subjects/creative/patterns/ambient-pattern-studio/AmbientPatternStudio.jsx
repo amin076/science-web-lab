@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 // src/simulations/subjects/creative/patterns/ambient-pattern-studio/AmbientPatternStudio.jsx
 import React, { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { readEmbeddedMcpParameters } from "@/platform/agent";
@@ -449,6 +450,23 @@ export default function AmbientPatternStudio() {
       window.removeEventListener("resize", measure);
     };
   }, []);
+
+  useLiveControls("creative.patterns.ambient-pattern-studio", {
+    read: () => ({
+      running: isPlaying, parameters: { ...settings, recordingSeconds, recordingFps },
+      elapsedSeconds: elapsedRef.current, recording: isRecording,
+    }),
+    configure: ({ recordingSeconds: seconds, recordingFps: fps, ...visual }) => {
+      if (isRecording) throw Error("Stop recording before editing studio settings.");
+      if (seconds !== undefined) setRecordingSeconds(seconds);
+      if (fps !== undefined) setRecordingFps(fps);
+      if (Object.keys(visual).length) setSettings(prev => ({ ...prev, ...visual }));
+    },
+    play: () => setIsPlaying(true),
+    pause: () => setIsPlaying(false),
+    advance: seconds => { elapsedRef.current += seconds; },
+    reset: resetTime,
+  });
 
   actionsRef.current={setSettings,setIsPlaying,setRecordingSeconds,setRecordingFps,
     resetTime,randomize,startRecording,stopRecording};

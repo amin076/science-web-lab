@@ -1,4 +1,4 @@
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, useImperativeHandle } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
   GRAVITY,
@@ -14,15 +14,18 @@ export const usePhysics = (
   shapeData, // Now receiving shapeData
   isPlaying,
   resetTrigger,
-  onUpdate
+  onUpdate,
+  motionRef
 ) => {
   const blockRef = useRef();
   const velocity = useRef(0);
   const position = useRef(8);
   const acc = useRef(0);
+  const elapsed = useRef(0);
   const lastHudT = useRef(0);
 
   const reset = () => {
+    elapsed.current = 0;
     position.current = 8;
     velocity.current = 0;
     acc.current = 0;
@@ -32,6 +35,7 @@ export const usePhysics = (
     // Initial state (fully out of water)
     const mass = objectDensity * shapeData.volume;
     onUpdate?.({
+      elapsedSeconds: 0, positionM: 8, velocityMps: 0,
       buoyantForce: 0,
       weight: mass * GRAVITY,
       submergedPct: 0,
@@ -72,6 +76,7 @@ export const usePhysics = (
     const heightIn = Math.max(0, Math.min(top, WATER_LEVEL) - bottom);
 
     return {
+      elapsedSeconds: elapsed.current, positionM: y, velocityMps: velocity.current,
       buoyantForce,
       weight: weightForce,
       submergedPct,
@@ -92,6 +97,7 @@ export const usePhysics = (
     const net = buoyantForce - weight + drag;
     const a = net / mass;
 
+    elapsed.current += dt;
     velocity.current += a * dt;
     position.current += velocity.current * dt;
 
@@ -103,11 +109,22 @@ export const usePhysics = (
     }
   };
 
+  const fixedDt = 1 / 60;
+  useImperativeHandle(motionRef, () => ({
+    advance(seconds) {
+      if (!blockRef.current) throw Error("Object is still loading.");
+      for (let i = 0; i < Math.ceil(seconds / fixedDt); i++) {
+        step(Math.min(fixedDt, seconds - i * fixedDt));
+      }
+      blockRef.current.position.y = position.current;
+      onUpdate?.(computeState());
+    },
+  }));
+
   useFrame((state, delta) => {
     if (!blockRef.current) return;
 
     acc.current += Math.min(delta, 0.25);
-    const fixedDt = 1 / 60;
     const maxSubSteps = 10;
 
     if (isPlaying) {

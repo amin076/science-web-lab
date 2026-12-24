@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 import { readEmbeddedMcpParameters } from "@/platform/agent";
 import { createSafeToolExecutor, registerWebMcpTools, getDocumentModelContext } from "@/webmcp/registerWebMcpTools.js";
 import React, { useEffect, useRef, useState, useMemo } from "react";
@@ -212,7 +213,7 @@ export default function SatellitesTelescopesSimulator() {
     };
   }, []);
 
-  const reset = () => {
+  const reset = (resume = true) => {
     setRunning(false);
     sim.current.t = 0;
     sim.current.objects.forEach(o => {
@@ -228,7 +229,7 @@ export default function SatellitesTelescopesSimulator() {
     selectObject("SUN");
     setUiTime(0);
     setObjectsList([...sim.current.objects]);
-    requestAnimationFrame(() => setRunning(true));
+    if (resume) requestAnimationFrame(() => setRunning(true));
   };
 
   const addPreset = (preset) => {
@@ -292,6 +293,25 @@ export default function SatellitesTelescopesSimulator() {
     previousModeRef.current = settings.mode;
     if (modeChanged || selectedObjId === "SUN") selectObject("SUN");
   }, [settings.mode, stageW, stageH, selectedObjId]);
+
+  const stepOrbits = (dt) => {
+    sim.current.t += dt;
+    sim.current.objects.forEach((o) => {
+      if (o.type === "MOON" || o.type === "JWST") return;
+      if (o.centralBody === "MOON") {
+        const ms=moonStateECI(sim.current.t), rel=lunarRelativeState(SATELLITE_CONFIGS[o.type],sim.current.t);
+        o.state={pos:vec.add(ms.pos,rel.pos),vel:rel.vel}; o.trail=[]; return;
+      }
+      const ns = rk4Step(o.state, dt);
+      if (settings.showTrails) {
+        o.trail.push({ x: ns.pos.x, y: ns.pos.y });
+        if (o.trail.length > RENDER.TRAIL_MAX_LENGTH) o.trail.shift();
+      } else {
+        o.trail.length = 0;
+      }
+      o.state = ns;
+    });
+  };
 
   const removeObject = (id) => {
     if (id === "MOON") return;
@@ -544,22 +564,7 @@ export default function SatellitesTelescopesSimulator() {
         let steps=0;
         while (accRef.current >= settings.dt && steps++ < 80) {
           accRef.current -= settings.dt;
-          sim.current.t += settings.dt;
-          sim.current.objects.forEach((o) => {
-            if (o.type === "MOON" || o.type === "JWST") return;
-            if (o.centralBody === "MOON") {
-              const ms=moonStateECI(sim.current.t), rel=lunarRelativeState(SATELLITE_CONFIGS[o.type],sim.current.t);
-              o.state={pos:vec.add(ms.pos,rel.pos),vel:rel.vel}; o.trail=[]; return;
-            }
-            const ns = rk4Step(o.state, settings.dt);
-            if (settings.showTrails) {
-              o.trail.push({ x: ns.pos.x, y: ns.pos.y });
-              if (o.trail.length > RENDER.TRAIL_MAX_LENGTH) o.trail.shift();
-            } else {
-              o.trail.length = 0;
-            }
-            o.state = ns;
-          });
+          stepOrbits(settings.dt);
         }
         if(steps >= 80) accRef.current=0;
         setUiTime(sim.current.t);
@@ -571,6 +576,53 @@ export default function SatellitesTelescopesSimulator() {
     return () => cancelAnimationFrame(rafRef.current);
   }, [running, settings, stageW, stageH, earthImg, moonImg, selectedObjId]);
 
+
+  useLiveControls("astronomy.space.satellites-telescopes", {
+    read: () => {
+      const { t, objects } = sim.current;
+      const focused = objects.find(obj => obj.id === selectedObjId);
+      const focusTarget = focused
+        ? Object.keys(SATELLITE_CONFIGS).find(key => SATELLITE_CONFIGS[key].name === focused.name) ?? focused.type
+        : selectedObjId;
+      return {
+        running, elapsedSeconds: t, parameters: { ...settings, focusTarget, zoom: viewRef.current.k },
+        bodyCount: objects.length,
+        bodies: objects.slice(0, 16).map(({ name, type, hidden, state, centralBody }) => ({
+          name, hidden: !!hidden, center: centralBody || "EARTH",
+          positionKm: type === "MOON" ? moonStateECI(t).pos : state.pos,
+          velocityKmPerS: type === "MOON" || type === "JWST" ? null : state.vel,
+        })),
+      };
+    },
+    configure: ({ focusTarget, zoom, ...options }) => {
+      if (focusTarget !== undefined) {
+        if (["EARTH", "SUN", "MOON"].includes(focusTarget)) selectObject(focusTarget);
+        else {
+          const config = SATELLITE_CONFIGS[focusTarget];
+          if (!config) throw Error("Unknown satellite.");
+          const target = sim.current.objects.find(obj => obj.name === config.name);
+          if (!target) addPreset(focusTarget);
+          else {
+            if (target.hidden) toggleVisible(target.id);
+            selectObject(target.id);
+          }
+        }
+        // Explicit selection overrides the UI auto-framing of Sun on mode change.
+        if (options.mode !== undefined) previousModeRef.current = options.mode;
+      }
+      if (zoom !== undefined) viewRef.current.k = zoom;
+      if (Object.keys(options).length) setSettings(prev => ({ ...prev, ...options }));
+    },
+    advance: seconds => {
+      for (let i = 0; i < Math.ceil(seconds / settings.dt); i++) {
+        stepOrbits(Math.min(settings.dt, seconds - i * settings.dt));
+      }
+      setUiTime(sim.current.t);
+    },
+    play: () => setRunning(true),
+    pause: () => setRunning(false),
+    reset: () => reset(false),
+  });
 
   const liveRef=useRef({});
   liveRef.current={running,settings,selectedObjId,uiTime,objects:sim.current.objects.map(({id,type,name,hidden,state,centralBody,planned})=>({id,type,name,hidden:!!hidden,state,centralBody,planned})),zoom:viewRef.current.k};

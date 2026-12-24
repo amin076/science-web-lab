@@ -1,8 +1,5 @@
 // src/pages/simulations/RunSimulation.jsx
 import React, { Suspense, useEffect } from "react";
-import {useRemoteSimulationSession} from "@/platform/control/useRemoteSimulationSession.js";
-import {publishCameraSnapshot,clearCameraSnapshot} from "@/platform/agent/cameraSessionBus.js";
-import threeCameraIds from "../../../functions/control/data/threeCameraIds.generated.json";
 import { useParams, useNavigate } from "react-router-dom";
 import { Box, Paper, Typography } from "@mui/material";
 import LabFrame from "@/platform/lab/LabFrame";
@@ -12,13 +9,6 @@ import { SafeAreaContainer } from "@/components/mobile";
 import { simulationRegistry } from "@/simulations/registry";
 import { unlockScroll } from "@/utils/scrollLock";
 import { trackExperimentView } from "@/services/experimentStats";
-
-function RemoteCameraRouteBridge() {
-  // This hook attaches only when an authenticated MCP widget provides a session.
-  useRemoteSimulationSession(snapshot => publishCameraSnapshot(snapshot));
-  useEffect(() => () => clearCameraSnapshot(), []);
-  return null;
-}
 
 export default function RunSimulation() {
   const { id } = useParams();
@@ -51,7 +41,6 @@ export default function RunSimulation() {
       edges={[]}
       sx={{ height: "100dvh", overflow: "hidden" }}
     >
-      {threeCameraIds.includes(id) && id!=="physics.electricity.coulomb-law-3d" && <RemoteCameraRouteBridge key={id}/>}
       <SimulationLayout
         onBack={handleBack}
         fullHeight

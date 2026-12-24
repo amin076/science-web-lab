@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 // src/simulations/subjects/physics/mechanics/projectile-motion/ProjectileMotion.jsx
 import React, {
   useState,
@@ -419,6 +420,71 @@ const MotionSimulator = () => {
     () => objects.find((o) => o.id === selectedObject),
     [objects, selectedObject]
   );
+
+  useLiveControls("physics.mechanics.projectile", {
+    read: () => {
+      const { x, y, vx, vy, ax } = currentObject;
+      const parcel = objects.find((o) => o.id === "parcel");
+      return { running: isSimulating, elapsedSeconds: timeElapsedRef.current,
+        parameters: { selectedObject, gravity, airResistance, x, y, vx, vy, ax,
+          parcelAttached: parcel.attached, showTrails, showInfo },
+        objects: objects.map(({ id, mass, x, y, vx, vy, stopped }) => ({ id, mass, x, y, vx, vy, stopped })) };
+    },
+    configure: (patch) => {
+      const target = patch.selectedObject ?? selectedObject;
+      const updates = Object.fromEntries(["x", "y", "vx", "vy", "ax"]
+        .filter((key) => key in patch).map((key) => [key, patch[key]]));
+      if ("ax" in patch && target !== "plane" && target !== "car") {
+        throw new Error("Only the plane and car accept horizontal acceleration");
+      }
+      const plane = objects.find((o) => o.id === "plane");
+      const parcel = objects.find((o) => o.id === "parcel");
+      const attached = patch.parcelAttached ?? parcel.attached;
+      if (attached && target === "parcel" && ("vy" in patch || "y" in patch)) {
+        throw new Error("Detach the parcel before setting vertical position or speed");
+      }
+      const nextPlane = { ...plane };
+      if (target === "plane") Object.assign(nextPlane, updates);
+      if (attached && target === "parcel") {
+        nextPlane.x = patch.x ?? plane.x;
+        nextPlane.vx = patch.vx ?? plane.vx;
+      }
+      if ((target === "plane" || (attached && target === "parcel")) &&
+          Object.keys(updates).length) nextPlane.stopped = false;
+      const next = objects.map((obj) => {
+        let item = { ...(obj.id === "plane" ? nextPlane : obj), active: obj.id === target };
+        if (obj.id === "parcel") {
+          if (attached || parcel.attached) {
+            item = { ...item, x: nextPlane.x, y: nextPlane.y - 2, vx: nextPlane.vx, vy: 0, stopped: false };
+          }
+          item.attached = attached;
+        }
+        if (item.active && Object.keys(updates).length) Object.assign(item, updates, { stopped: false });
+        return item;
+      });
+      setObjects(next);
+      setSelectedObject(target);
+      if ("gravity" in patch) setGravity(patch.gravity);
+      if ("airResistance" in patch) setAirResistance(patch.airResistance);
+      if ("showTrails" in patch) setShowTrails(patch.showTrails);
+      if ("showInfo" in patch) setShowInfo(patch.showInfo);
+    },
+    advance: seconds => {
+      let next=objects;
+      const n=Math.ceil(seconds*120),dt=seconds/n;
+      for(let i=0;i<n;i++){
+        const step=calculatePhysicsStep(next,dt,gravity,airResistance);
+        next=step.updatedObjects;
+        timeElapsedRef.current+=dt;
+        visualTrailRef.current.push(...step.newTrails);
+        if(step.limitReached)break;
+      }
+      setObjects(next);
+    },
+    play: () => { lastTimeRef.current = Date.now(); setIsSimulating(true); },
+    pause: () => setIsSimulating(false),
+    reset: handleReset,
+  });
 
   return (
     <Box

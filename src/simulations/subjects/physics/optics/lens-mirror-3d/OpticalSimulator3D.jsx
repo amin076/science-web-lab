@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { readEmbeddedMcpParameters } from "@/platform/agent";
 import { createSafeToolExecutor, registerWebMcpTools, getDocumentModelContext } from "@/webmcp/registerWebMcpTools.js";
@@ -132,6 +133,23 @@ export default function OpticalSimulator3D() {
   stateRef.current=controls;
   const {lensType,objDistance,focalLength,objHeight,objType,objSide}=controls;
   const setField=(key)=>(value)=>setControls(previous=>({...previous,[key]:value}));
+  useLiveControls("physics.optics.lens-mirror-3d", {
+    read: () => {
+      const p = stateRef.current;
+      const result = calculateOpticalElement(p.lensType, p.focalLength, p.objDistance, p.objHeight);
+      // Legacy renderer uses a large finite drawing substitute near the focal plane.
+      const nearFocus = Math.abs(1 / result.f - 1 / result.do) < 1e-4;
+      return {
+        parameters: { ...p }, running: false, nearFocus,
+        imageDistance: nearFocus ? null : result.di,
+        magnification: nearFocus ? null : result.m,
+        imageHeight: nearFocus ? null : result.hi,
+        realImage: nearFocus ? null : result.isReal,
+      };
+    },
+    configure: patch => setControls(old => ({ ...old, ...patch })),
+    reset: () => setControls({ ...defaults }),
+  });
   const rules={
     lensType:{type:"string",enum:["convex-lens","concave-lens","concave-mirror","convex-mirror"]},
     objDistance:{type:"number",minimum:50,maximum:450},focalLength:{type:"number",minimum:50,maximum:300},

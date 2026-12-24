@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 import React, { useState, useEffect, useRef } from "react";
 import { createSoundPlayer } from "./soundPlayer.js";
 import { motion, AnimatePresence } from "framer-motion";
@@ -76,13 +77,60 @@ const SoundWavesLab = () => {
   const [volume, setVolume] = useState(initialMcp.values.volume);
   const [waveType, setWaveType] = useState(initialMcp.values.waveType);
 
+  // The remote view plots ideal, dimensionless waveforms. Never open an audio
+  // context or request a microphone from a private-session command.
+  const [preview, setPreview] = useState("off");
+  const [previewRevision, setPreviewRevision] = useState(0);
+  const clock = useRef(0);
+  const freeze = () => {
+    setPreview(current => current === "off" ? "off" : "paused");
+    if (isPlaying || isStarting) { player.stop(); setAudioState("idle"); }
+  };
+  const ensureVisual = () => {
+    if (mode === "mic") throw Error("Select generator or beats for a silent preview");
+    freeze();
+  };
+  useLiveControls("physics.acoustics.sound-waves", {
+    read: () => ({
+      parameters: { mode, freq1, freq2, volume, waveType },
+      running: preview === "playing", elapsedSeconds: clock.current,
+      audioState, preview, beatFrequencyHz: mode === "beats" ? Math.abs(freq2 - freq1) : null,
+      period1Seconds: mode === "mic" ? null : 1 / freq1,
+      period2Seconds: mode === "beats" ? 1 / freq2 : null,
+    }),
+    configure: patch => {
+      if ((patch.mode ?? mode) === "mic") throw Error("Choose generator or beats for a silent preview");
+      freeze();
+      if (patch.mode !== undefined) setMode(patch.mode);
+      if (patch.freq1 !== undefined) setFreq1(patch.freq1);
+      if (patch.freq2 !== undefined) setFreq2(patch.freq2);
+      if (patch.volume !== undefined) setVolume(patch.volume);
+      if (patch.waveType !== undefined) setWaveType(patch.waveType);
+      setPreview("paused");
+    },
+    play: () => { ensureVisual(); setPreview("playing"); },
+    pause: freeze,
+    advance: seconds => {
+      ensureVisual();
+      clock.current += seconds;
+      setPreview("paused");
+      setPreviewRevision(n => n + 1);
+    },
+    reset: () => {
+      freeze();
+      setPreview("off"); clock.current = 0;
+      setMode("generator"); setFreq1(440); setFreq2(444); setVolume(0.5); setWaveType("sine");
+    },
+  });
   const toggleSimulation = () => {
+    setPreview("off");
     if (isStarting || isPlaying) player.stop();
     else player.start({ mode, freq1, freq2, waveType, volume }, setAudioState);
   };
 
   const changeMode = nextMode => {
     if (nextMode === mode) return;
+    setPreview("off");
     player.stop();
     setAudioState("idle");
     setMode(nextMode);
@@ -135,6 +183,28 @@ const SoundWavesLab = () => {
       ctx.moveTo(0, h / 2);
       ctx.lineTo(w, h / 2);
       ctx.stroke();
+      if (!isPlaying && mode !== "mic" && preview !== "off") {
+        const shape = cycles => {
+          const phase = cycles % 1;
+          if (waveType === "square") return phase < 0.5 ? 1 : -1;
+          if (waveType === "triangle") return 2 / Math.PI * Math.asin(Math.sin(2 * Math.PI * phase));
+          if (waveType === "sawtooth") return 2 * (phase - Math.floor(phase + 0.5));
+          return Math.sin(2 * Math.PI * phase);
+        };
+        // Plot a 20 ms horizontal window. This is not an analyser measurement.
+        ctx.strokeStyle = mode === "beats" ? "#f472b6" : "#22d3ee";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let x = 0; x <= w; x++) {
+          const t = clock.current + x * 0.02 / w;
+          const y = mode === "beats" ? (shape(freq1 * t) + shape(freq2 * t)) / 2 : shape(freq1 * t);
+          ctx.lineTo(x, h * (0.5 - 0.42 * volume * y));
+        }
+        ctx.stroke();
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillText("Silent ideal waveform · 20 ms span · " + clock.current.toFixed(3) + " s", 12, 20);
+        return;
+      }
       const samples = isPlaying && player.readSamples();
       if (!samples || samples.length < 2) return;
       ctx.save();
@@ -149,15 +219,18 @@ const SoundWavesLab = () => {
       ctx.stroke();
       ctx.restore();
     };
-    const tick = () => {
+    let last = performance.now();
+    const tick = (now = performance.now()) => {
+      if (preview === "playing") clock.current += Math.max(0, Math.min(0.1, (now - last) / 1000));
+      last = now;
       paint();
-      if (isPlaying) frame = requestAnimationFrame(tick);
+      if (isPlaying || preview === "playing") frame = requestAnimationFrame(tick);
     };
     const observer = new ResizeObserver(paint);
     observer.observe(canvas);
     tick();
     return () => { observer.disconnect(); cancelAnimationFrame(frame); };
-  }, [player, mode, isPlaying]);
+  }, [player, mode, isPlaying, preview, previewRevision, freq1, freq2, volume, waveType]);
 
   return (
     <div className="relative w-full h-full overflow-y-auto bg-slate-950 text-slate-200 font-sans">

@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import SimulationLayout from "@/components/layout/SimulationLayout.jsx";
 import BaseCanvas from "@/components/shared/BaseCanvas.jsx";
@@ -27,6 +28,13 @@ import {
   drawSpringTrail,
   drawSpringInfo,
 } from "@/utils/canvas/CanvasDrawing.js";
+
+// Shared semi-implicit update for the rendering clock and bounded explicit steps.
+function stepSpring(state, damping, dt) {
+  const acceleration = (-state.k * state.displacement - damping * state.velocity) / state.mass;
+  const velocity = state.velocity + acceleration * dt;
+  return { ...state, velocity, displacement: state.displacement + velocity * dt };
+}
 
 export default function SpringMassSimulator({ onBack }) {
   const METER_TO_PIXEL = 50;
@@ -62,6 +70,7 @@ export default function SpringMassSimulator({ onBack }) {
   const [showInfo, setShowInfo] = useState(true);
   const [trail, setTrail] = useState([]);
 
+  const elapsed = useRef(0);
   const lastTimeRef = useRef(Date.now());
   const initialValuesRef = useRef({ displacement: initialMcpState.values.displacement, velocity: initialMcpState.values.velocity });
   const animationRef = useRef(null);
@@ -103,29 +112,19 @@ export default function SpringMassSimulator({ onBack }) {
   const updatePhysics = useCallback(
     (deltaTime) => {
       setSpringData((prev) => {
-        const springForce = -prev.k * prev.displacement;
-        const dampingForce = -damping * prev.velocity;
-        const totalForce = springForce + dampingForce;
-
-        const acceleration = totalForce / prev.mass;
-        const newVelocity = prev.velocity + acceleration * deltaTime;
-        const newDisplacement = prev.displacement + newVelocity * deltaTime;
+        const updated = stepSpring(prev, damping, deltaTime);
 
         if (showTrails) {
           setTrail((prevTrail) => {
             const next = [
               ...prevTrail,
-              { y: newDisplacement, time: Date.now() },
+              { y: updated.displacement, time: Date.now() },
             ];
             return next.slice(-300);
           });
         }
 
-        return {
-          ...prev,
-          displacement: newDisplacement,
-          velocity: newVelocity,
-        };
+        return updated;
       });
     },
     [damping, showTrails]
@@ -142,6 +141,7 @@ export default function SpringMassSimulator({ onBack }) {
       );
       lastTimeRef.current = currentTime;
 
+      elapsed.current += deltaTime;
       updatePhysics(deltaTime);
       animationRef.current = requestAnimationFrame(animate);
     };
@@ -234,6 +234,7 @@ export default function SpringMassSimulator({ onBack }) {
   const handlePause = () => setIsSimulating(false);
 
   const handleReset = () => {
+    elapsed.current = 0;
     setIsSimulating(false);
     setSpringData((prev) => ({
       ...prev,
@@ -250,45 +251,74 @@ export default function SpringMassSimulator({ onBack }) {
     }));
   }, []);
 
+  const agentActions = {
+    getState: () => ({ simulationId: "physics.mechanics.spring-mass",
+      ...agentStateRef.current, canvas: canvasSize,
+      recording: videoRef.current?.getVideoStatus() || null }),
+    configure: (values) => {
+      if (agentStateRef.current.running && ("displacement" in values || "velocity" in values)) {
+        throw new Error("Pause the simulation before changing initial displacement or velocity.");
+      }
+      const { damping: nextDamping, showTrails: nextTrails,
+        showVectors: nextVectors, showInfo: nextInfo, ...physics } = values;
+      if ("displacement" in physics || "velocity" in physics) {
+        initialValuesRef.current = { ...initialValuesRef.current,
+          ...(physics.displacement !== undefined ? { displacement: physics.displacement } : {}),
+          ...(physics.velocity !== undefined ? { velocity: physics.velocity } : {}) };
+      }
+      if (Object.keys(physics).length) {
+        setSpringData((previous) => ({ ...previous, ...physics }));
+      }
+      if (nextDamping !== undefined) setDamping(nextDamping);
+      if (nextTrails !== undefined) setShowTrails(nextTrails);
+      if (nextVectors !== undefined) setShowVectors(nextVectors);
+      if (nextInfo !== undefined) setShowInfo(nextInfo);
+      return { accepted: values };
+    },
+    setPlayback: ({ running }) => {
+      if (typeof running !== "boolean") throw new Error("running must be boolean.");
+      if (running) handleStart(); else handlePause();
+      return { running };
+    },
+    reset: () => { handleReset(); return { running: false, reset: true }; },
+    startVideo: ({ mode } = {}) => videoRef.current?.startVideo({ mode }),
+    getVideoStatus: () => videoRef.current?.getVideoStatus(),
+    stopVideo: () => videoRef.current?.stopVideo(),
+    downloadVideo: () => videoRef.current?.downloadVideo(),
+  };
+  useLiveControls("physics.mechanics.spring-mass", {
+    read: () => {
+      const { running, k, mass, displacement, velocity, damping, showTrails, showVectors, showInfo } = agentStateRef.current;
+      return { running, elapsedSeconds: elapsed.current,
+        parameters: { k, mass, displacement, velocity, damping, showTrails, showVectors, showInfo },
+        acceleration: (-k * displacement - damping * velocity) / mass,
+        energyJ: (mass * velocity ** 2 + k * displacement ** 2) / 2 };
+    },
+    configure: agentActions.configure,
+    play: handleStart,
+    pause: handlePause,
+    advance: (seconds) => {
+      const count = Math.ceil(seconds * 240);
+      let next = springData;
+      const points = [];
+      for (let i = 0; i < count; i++) {
+        next = stepSpring(next, damping, seconds / count);
+        if (showTrails && (i % 4 === 3 || i === count - 1)) {
+          points.push({ y: next.displacement, time: Date.now() });
+        }
+      }
+      elapsed.current += seconds;
+      setSpringData(next);
+      if (showTrails) setTrail((prev) => [...prev, ...points].slice(-300));
+    },
+    reset: handleReset,
+  });
+
   const webMcpStatus = useAgentSimulationTools({
     simulationId: "physics.mechanics.spring-mass",
     prefix: "esbiko_spring_mass",
     properties: SPRING_AGENT_PROPERTIES,
-    actions: {
-      getState: () => ({ simulationId: "physics.mechanics.spring-mass",
-        ...agentStateRef.current, canvas: canvasSize,
-        recording: videoRef.current?.getVideoStatus() || null }),
-      configure: (values) => {
-        if (agentStateRef.current.running && ("displacement" in values || "velocity" in values)) {
-          throw new Error("Pause the simulation before changing initial displacement or velocity.");
-        }
-        const { damping: nextDamping, showTrails: nextTrails,
-          showVectors: nextVectors, showInfo: nextInfo, ...physics } = values;
-        if ("displacement" in physics || "velocity" in physics) {
-          initialValuesRef.current = { ...initialValuesRef.current,
-            ...(physics.displacement !== undefined ? { displacement: physics.displacement } : {}),
-            ...(physics.velocity !== undefined ? { velocity: physics.velocity } : {}) };
-        }
-        if (Object.keys(physics).length) {
-          setSpringData((previous) => ({ ...previous, ...physics }));
-        }
-        if (nextDamping !== undefined) setDamping(nextDamping);
-        if (nextTrails !== undefined) setShowTrails(nextTrails);
-        if (nextVectors !== undefined) setShowVectors(nextVectors);
-        if (nextInfo !== undefined) setShowInfo(nextInfo);
-        return { accepted: values };
-      },
-      setPlayback: ({ running }) => {
-        if (typeof running !== "boolean") throw new Error("running must be boolean.");
-        if (running) handleStart(); else handlePause();
-        return { running };
-      },
-      reset: () => { handleReset(); return { running: false, reset: true }; },
-      startVideo: ({ mode } = {}) => videoRef.current?.startVideo({ mode }),
-      getVideoStatus: () => videoRef.current?.getVideoStatus(),
-      stopVideo: () => videoRef.current?.stopVideo(),
-      downloadVideo: () => videoRef.current?.downloadVideo(),
-    },
+    actions: agentActions,
   });
 
   return (

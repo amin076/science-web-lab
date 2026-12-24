@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { readEmbeddedMcpParameters } from "@/platform/agent";
 import { createSafeToolExecutor, registerWebMcpTools, getDocumentModelContext } from "@/webmcp/registerWebMcpTools.js";
@@ -43,6 +44,42 @@ const KeplerSimulator = () => {
   useEffect(() => {
     handleReset(params);
   }, []);
+
+  useLiveControls("astronomy.kepler-lab", {
+    read: () => {
+      const engine = physicsRef.current;
+      return {
+        running: isRunning, parameters: { ...params, hudVisible },
+        elapsedSeconds: engine.t, ...engine.getStats(),
+        positionVelocity: { ...engine.state }, elements: { ...engine.orbitParams },
+      };
+    },
+    configure: ({ hudVisible: visible, ...launch }) => {
+      if (visible !== undefined) setHudVisible(visible);
+      if (!Object.keys(launch).length) return;
+      const next = { ...params, ...launch };
+      setParams(next);
+      if (Object.keys(launch).some(key => key !== "showSweeps")) handleReset(next);
+    },
+    play: () => {
+      if (physicsRef.current.status === "CRASHED") throw Error("Reset the crashed orbit before launch.");
+      setIsRunning(true);
+    },
+    advance: seconds => {
+      const engine = physicsRef.current;
+      if (engine.status === "CRASHED") throw Error("Reset the crashed orbit first.");
+      const count = Math.ceil(seconds / PHYSICS.DT);
+      for (let i = 0; i < count && engine.status !== "CRASHED"; i++) {
+        engine.update(Math.min(PHYSICS.DT, seconds - i * PHYSICS.DT), params);
+      }
+      const stats = engine.getStats();
+      setTelemetry({ ...stats, t: engine.t });
+      setStatus(stats.status);
+      setLogs(prev => [...prev, { t: engine.t, v: stats.v }].slice(-60));
+    },
+    pause: () => setIsRunning(false),
+    reset: () => handleReset(params),
+  });
 
   const liveRef = useRef({});
   liveRef.current = { isRunning, params, telemetry, status };

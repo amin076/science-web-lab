@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 import React, { useEffect, useRef, useState } from "react";
 import SimulationShell from "@/system/SimulationShell";
 import Controls from "./Controls";
@@ -143,6 +144,30 @@ export default function PulleySystemSimulation() {
       draw();
     }
   }, [params, running]);
+
+  useLiveControls("physics.mechanics.pulley-system", {
+    read: () => ({
+      running, parameters: { ...paramsRef.current }, elapsedSeconds: simRef.current.t,
+      physics: measurePulley(simRef.current, paramsRef.current),
+    }),
+    configure: (patch) => {
+      const next = { ...paramsRef.current, ...patch };
+      paramsRef.current = next;
+      setParams(next);
+      resetClock();
+      initSim();
+      draw();
+    },
+    play: () => { resetClock(); setRunning(true); },
+    pause: () => setRunning(false),
+    advance: (seconds) => {
+      const count = Math.ceil(seconds / MAX_DT);
+      for (let i = 0; i < count; i++) step(seconds / count);
+      setHud(measurePulley(simRef.current, paramsRef.current));
+      draw();
+    },
+    reset: onReset,
+  });
 
   return (
     <SimulationShell

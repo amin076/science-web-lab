@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 import React, { useEffect, useRef, useState } from "react";
 import SimulationShell from "@/system/SimulationShell";
 import SimulationCanvas from "./SimulationCanvas";
@@ -110,41 +111,68 @@ export default function CircularMotionSimulation() {
     setHistory([]);
   };
 
+  const agentActions = {
+    getState: () => ({ simulationId: "physics.mechanics.circular-motion", ...agentStateRef.current,
+      physics: physicsRef.current, recording: videoRef.current?.getVideoStatus() || null }),
+    configure: (values) => {
+      if (agentStateRef.current.running && Object.keys(values).some((key) => key in params)) {
+        throw new Error("Pause circular motion before changing physics parameters.");
+      }
+      const physics = Object.fromEntries(Object.entries(values).filter(([key]) => key in params));
+      const display = Object.fromEntries(Object.entries(values).filter(([key]) => key in viewConfig));
+      if (Object.keys(physics).length) {
+        const next = { ...params, ...physics };
+        setParams(next);
+        const initial = getInitialState(next);
+        physicsRef.current = initial;
+        setUiState(initial);
+        setHistory([]);
+      }
+      if (Object.keys(display).length) setViewConfig((prev) => ({ ...prev, ...display }));
+      return { accepted: values };
+    },
+    setPlayback: ({ running: shouldRun }) => {
+      if (shouldRun) lastTimeRef.current = performance.now();
+      setRunning(shouldRun);
+      return { running: shouldRun };
+    },
+    reset: () => { handleReset(); return { running: false, reset: true }; },
+    startVideo: ({ mode } = {}) => videoRef.current?.startVideo({ mode }),
+    getVideoStatus: () => videoRef.current?.getVideoStatus(),
+    stopVideo: () => videoRef.current?.stopVideo(),
+    downloadVideo: () => videoRef.current?.downloadVideo(),
+  };
+  useLiveControls("physics.mechanics.circular-motion", {
+    read: () => {
+      const { running, ...parameters } = agentStateRef.current;
+      const state = physicsRef.current;
+      return { running, parameters, elapsedSeconds: state.t,
+        physics: { ...state, period: Number.isFinite(state.period) ? state.period : null } };
+    },
+    configure: agentActions.configure,
+    play: () => agentActions.setPlayback({ running: true }),
+    pause: () => agentActions.setPlayback({ running: false }),
+    advance: (seconds) => {
+      const count = Math.ceil(seconds * 240);
+      let next = physicsRef.current;
+      const points = [];
+      for (let i = 0; i < count; i++) {
+        const previous = next;
+        next = integratePhysics(previous, params, seconds / count);
+        if (Math.floor(next.t * 20) > Math.floor(previous.t * 20)) points.push(next);
+      }
+      physicsRef.current = next;
+      setUiState(next);
+      setHistory((h) => [...h, ...points].slice(-150));
+    },
+    reset: handleReset,
+  });
+
   const webMcpStatus = useAgentSimulationTools({
     simulationId: "physics.mechanics.circular-motion",
     prefix: "esbiko_circular_motion",
     properties: CIRCULAR_AGENT_PROPERTIES,
-    actions: {
-      getState: () => ({ simulationId: "physics.mechanics.circular-motion", ...agentStateRef.current,
-        physics: physicsRef.current, recording: videoRef.current?.getVideoStatus() || null }),
-      configure: (values) => {
-        if (agentStateRef.current.running && Object.keys(values).some((key) => key in params)) {
-          throw new Error("Pause circular motion before changing physics parameters.");
-        }
-        const physics = Object.fromEntries(Object.entries(values).filter(([key]) => key in params));
-        const display = Object.fromEntries(Object.entries(values).filter(([key]) => key in viewConfig));
-        if (Object.keys(physics).length) {
-          const next = { ...params, ...physics };
-          setParams(next);
-          const initial = getInitialState(next);
-          physicsRef.current = initial;
-          setUiState(initial);
-          setHistory([]);
-        }
-        if (Object.keys(display).length) setViewConfig((prev) => ({ ...prev, ...display }));
-        return { accepted: values };
-      },
-      setPlayback: ({ running: shouldRun }) => {
-        if (shouldRun) lastTimeRef.current = performance.now();
-        setRunning(shouldRun);
-        return { running: shouldRun };
-      },
-      reset: () => { handleReset(); return { running: false, reset: true }; },
-      startVideo: ({ mode } = {}) => videoRef.current?.startVideo({ mode }),
-      getVideoStatus: () => videoRef.current?.getVideoStatus(),
-      stopVideo: () => videoRef.current?.stopVideo(),
-      downloadVideo: () => videoRef.current?.downloadVideo(),
-    },
+    actions: agentActions,
   });
 
   return (

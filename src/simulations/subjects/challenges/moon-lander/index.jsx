@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 import { useEffect, useRef } from "react";
 import { readEmbeddedMcpParameters } from "@/platform/agent";
 import { createSafeToolExecutor, registerWebMcpTools, getDocumentModelContext } from "@/webmcp/registerWebMcpTools.js";
@@ -156,6 +157,28 @@ function TrainingBriefing({ onStart }) {
 
 export default function MoonLanderChallenge() {
   const runtime = useMoonLanderRuntime();
+  useLiveControls("physics.challenges.moon-lander", {
+    read: () => ({
+      running: runtime.state?.status === "running", parameters: { ...runtime.input },
+      elapsedSeconds: runtime.state?.time, status: runtime.state?.status,
+      lander: runtime.state?.lander, result: runtime.state?.result,
+      landingPad: runtime.state?.mission?.landingPad, thresholds: runtime.state?.mission?.thresholds,
+    }),
+    configure: patch => {
+      if (runtime.isFinished) throw Error("Reset the completed flight first.");
+      for (const [key, active] of Object.entries(patch)) runtime.setControlActive(key, active);
+      // Keyboard input normally launches from ready. Remote input waits for play.
+      runtime.pause();
+    },
+    play: () => {
+      if (runtime.isFinished) throw Error("Reset the completed flight first.");
+      runtime.resume();
+    },
+    advance: runtime.advance,
+    pause: runtime.pause,
+    reset: () => { runtime.reset(); runtime.pause(); },
+  });
+
   const liveRef=useRef(runtime);
   liveRef.current=runtime;
   const initialApplied=useRef(false);

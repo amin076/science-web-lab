@@ -7,6 +7,13 @@ export function useSimulationLoop({ state, dispatch }) {
   const rafRef = useRef(null);
   const startTimeRef = useRef(null);
   const prevTsRef = useRef(null);
+  const elapsed = useRef(0);
+  const remote = new URLSearchParams(window.location.search).has("remoteSessionId");
+  // Topology edits invalidate transients. A remote pause alone preserves them.
+  useEffect(() => {
+    elapsed.current = 0;
+    engineRef.current.reset();
+  }, [state.components, state.connections]);
 
   /**
    * While simulating:
@@ -18,7 +25,7 @@ export function useSimulationLoop({ state, dispatch }) {
     if (!state.isSimulating) {
       startTimeRef.current = null;
       prevTsRef.current = null;
-      engineRef.current.reset(); // Reset transient states when stopping
+      if (!remote) engineRef.current.reset();
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
       return;
@@ -36,7 +43,8 @@ export function useSimulationLoop({ state, dispatch }) {
       if (!Number.isFinite(dt) || dt <= 0) dt = 1 / 60;
       dt = Math.min(dt, 0.05); // max 50ms
 
-      const timeSec = (ts - startTimeRef.current) / 1000;
+      const timeSec = remote ? elapsed.current + dt : (ts - startTimeRef.current) / 1000;
+      elapsed.current = timeSec;
 
       const results = engineRef.current.solve(
         state.components,
@@ -58,14 +66,25 @@ export function useSimulationLoop({ state, dispatch }) {
       rafRef.current = null;
       startTimeRef.current = null;
       prevTsRef.current = null;
-      engineRef.current.reset();
+      if (!remote) engineRef.current.reset();
     };
   }, [state.isSimulating, state.components, state.connections, dispatch]);
 
   const reset = () => {
+    elapsed.current = 0;
     engineRef.current.reset(); // Reset transient memory
     dispatch({ type: "RESET_SIM" });
   };
 
-  return { reset };
+  const advance = seconds => {
+    if (state.components.length > 24 || state.connections.length > 48) throw Error("Circuit size limit");
+    const n = Math.ceil(seconds * 120), dt = seconds / n;
+    let results;
+    for (let i=0;i<n;i++) {
+      elapsed.current += dt;
+      results=engineRef.current.solve(state.components,state.connections,elapsed.current,dt);
+    }
+    dispatch({type:"SET_RESULTS",results});
+  };
+  return { reset, advance, elapsed };
 }

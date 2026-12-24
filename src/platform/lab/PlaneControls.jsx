@@ -1,3 +1,4 @@
+import {subscribeCameraSnapshot} from "../agent/cameraSessionBus.js";
 import React, {useEffect,useLayoutEffect,useState} from "react";
 import {createPortal} from "react-dom";
 import {fitView,constrainView} from "./planeView.js";
@@ -13,6 +14,18 @@ export default function PlaneControls({rootRef}) {
   const [view,setView]=useState(fitView);
   const reset=()=>setView(fitView);
   const active=view.zoom>1;
+  useEffect(()=>subscribeCameraSnapshot(camera=>{
+    const host=rootRef.current;
+    if (!host||camera?.plane!==true||!host.clientWidth||!host.clientHeight)return;
+    const w=host.clientWidth,h=host.clientHeight,z=camera.zoom;
+    setView(constrainView({zoom:z,x:camera.x*w*(z-1)/2,y:camera.y*h*(z-1)/2},w,h));
+  }),[rootRef]);
+  useLayoutEffect(()=>{
+    const host=rootRef.current;
+    if(!host)return;
+    host.dataset.planeView=JSON.stringify(view);
+    return ()=>{delete host.dataset.planeView};
+  },[view,rootRef]);
   useLayoutEffect(()=>{
     const host=rootRef.current;
     if (!active || !host) return;

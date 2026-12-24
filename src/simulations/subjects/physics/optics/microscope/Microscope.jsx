@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Box, MenuItem, Select, Slider, Stack, Typography, Button, Chip } from '@mui/material';
 import { readEmbeddedMcpParameters } from '@/platform/agent';
@@ -39,6 +40,14 @@ export default function MicroscopeSimulation() {
     setSettings(next);
     return readings(next);
   };
+  useLiveControls(ID, {
+    read: () => {
+      const { magnification, fieldWidthUm } = readings(stateRef.current);
+      return { parameters: { ...stateRef.current }, running: false, magnification, fieldWidthUm };
+    },
+    configure,
+    reset: () => configure(DEFAULT),
+  });
   const api = useRef(null);
   api.current = { configure, getState: () => readings(stateRef.current), reset: () => configure(DEFAULT) };
   useEffect(() => {

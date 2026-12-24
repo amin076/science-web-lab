@@ -61,14 +61,8 @@ export function useElectromagnetismCore(options = {}) {
     setIsSimulating(false);
   }, []);
 
-  const updatePhysics = useCallback(
-    (time) => {
-      if (!lastTimeRef.current) lastTimeRef.current = time;
-      const deltaTime = safeNumber((time - lastTimeRef.current) / 1000, 0);
-      lastTimeRef.current = time;
-
-      const dt = clamp(deltaTime, 0, maxDt);
-
+  const elapsed = useRef(0);
+  const advanceFrame = useCallback((dt) => {
       const p1 = positionsRef.current.p1;
       const p2 = positionsRef.current.p2;
       const v1 = velocitiesRef.current.v1;
@@ -83,8 +77,7 @@ export function useElectromagnetismCore(options = {}) {
 
       // Collision Detection
       if (dist < minR || (stopOnCollision && dist <= sphereRadius * 2)) {
-        stop();
-        return;
+        return false;
       }
 
       // Illustrative motion uses the same force, scaled for visibility.
@@ -119,14 +112,25 @@ export function useElectromagnetismCore(options = {}) {
       p2.y = safeNumber(p2.y + v2.y * dt, p2.y);
       p2.z = safeNumber(p2.z + v2.z * dt, p2.z);
 
-      // Push to state (UI)
-      setPos1({ ...p1 });
-      setPos2({ ...p2 });
+      elapsed.current += dt;
+      return true;
+  }, [q1,q2,k,damping,minR,sphereRadius,stopOnCollision]);
 
-      requestRef.current = requestAnimationFrame(updatePhysics);
-    },
-    [q1, q2, k, damping, maxDt, minR, sphereRadius, stopOnCollision, stop]
-  );
+  const updatePhysics = useCallback((time) => {
+    const delta = lastTimeRef.current == null ? 0 : (time-lastTimeRef.current) / 1000;
+    lastTimeRef.current = time;
+    if (!advanceFrame(clamp(safeNumber(delta,0),0,maxDt))) return stop();
+    setPos1({...positionsRef.current.p1});
+    setPos2({...positionsRef.current.p2});
+    requestRef.current = requestAnimationFrame(updatePhysics);
+  },[advanceFrame,maxDt,stop]);
+
+  const advance = seconds => {
+    const count = Math.ceil(seconds * 120);
+    for(let i=0;i<count;i++) if(!advanceFrame(seconds/count)) break;
+    setPos1({...positionsRef.current.p1});
+    setPos2({...positionsRef.current.p2});
+  };
 
   useEffect(() => {
     if (isSimulating) {
@@ -179,6 +183,7 @@ export function useElectromagnetismCore(options = {}) {
 
   const resetSimulation = useCallback(() => {
     setIsSimulating(false);
+    elapsed.current = 0;
     setPos1({ ...initialPos1 });
     setPos2({ ...initialPos2 });
     velocitiesRef.current = {
@@ -203,7 +208,7 @@ export function useElectromagnetismCore(options = {}) {
     isSimulating,
     startSimulation,
     pauseSimulation,
-    resetSimulation,
+    resetSimulation, advance, elapsed,
     showField,
     setShowField,
     showFlux,

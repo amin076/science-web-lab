@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 import React, { useEffect, useRef, useState } from "react";
 import SimulationCanvas from "./SimulationCanvas";
 import ControlPanel from "./ControlPanel";
@@ -71,6 +72,7 @@ const PhysicsCollision = () => {
     width: configuredInitial.width,
     height: configuredInitial.height,
     dpr: 1,
+    elapsedSeconds: 0,
     isRunning: false,
     timeScale: configuredInitial.timeScale,
     restitution: configuredInitial.restitution,
@@ -109,8 +111,10 @@ const PhysicsCollision = () => {
     };
     physicsState.current.timeScale = configuredInitial.timeScale;
     physicsState.current.restitution = configuredInitial.restitution;
-    physicsState.current.isRunning = false;
-    physicsState.current.impactFlash = null;
+    Object.assign(physicsState.current, {
+      isRunning: false, elapsedSeconds: 0, impactFlash: null,
+      showVectors: true, showComponents: false, showImpactLine: true,
+    });
 
     setWallReport(null);
     setCollisionReport(null);
@@ -182,9 +186,11 @@ const PhysicsCollision = () => {
     setCollisionReport(buildReportData(preP1, preP2, p1, p2));
   };
 
-  const updatePhysics = (dt) => {
+  const updatePhysics = (dt, explicit = false) => {
     const { p1, p2, width, height, timeScale } = physicsState.current;
-    const ds = PX_PER_METER * dt * timeScale;
+    const simulated = explicit ? dt : dt * timeScale;
+    const ds = PX_PER_METER * simulated;
+    physicsState.current.elapsedSeconds += simulated;
 
     p1.x += p1.vx * ds;
     p1.y += p1.vy * ds;
@@ -263,6 +269,52 @@ const PhysicsCollision = () => {
       physicsState.current.isRunning = false;
     };
   }, []);
+
+  const setPlayback = (running) => {
+    physicsState.current.isRunning = running;
+    lastTimeRef.current = null;
+    setUiState((prev) => ({ ...prev, isRunning: running }));
+  };
+  useLiveControls("physics.mechanics.collision", {
+    read: () => {
+      const { p1, p2, isRunning, elapsedSeconds, restitution, timeScale,
+        showVectors, showComponents, showImpactLine } = physicsState.current;
+      return { running: isRunning, elapsedSeconds, parameters: {
+        restitution, timeScale, showVectors, showComponents, showImpactLine,
+        p1Mass: p1.mass, p1Vx: p1.vx, p1Vy: p1.vy,
+        p2Mass: p2.mass, p2Vx: p2.vx, p2Vy: p2.vy,
+      }, p1: calculateStats(p1), p2: calculateStats(p2), system: calculateSystem(p1, p2) };
+    },
+    configure: (patch) => {
+      const state = physicsState.current;
+      for (const id of ["p1", "p2"]) {
+        const particle = state[id];
+        particle.mass = patch[id + "Mass"] ?? particle.mass;
+        particle.radius = calculateRadius(particle.mass);
+        particle.vx = patch[id + "Vx"] ?? particle.vx;
+        particle.vy = patch[id + "Vy"] ?? particle.vy;
+      }
+      const globals = {};
+      for (const key of ["restitution", "timeScale", "showVectors", "showComponents", "showImpactLine"]) {
+        if (key in patch) globals[key] = patch[key];
+      }
+      Object.assign(state, globals);
+      setWallReport(null);
+      setCollisionReport(null);
+      setUiState({ ...uiState, ...globals, isRunning: state.isRunning,
+        p1: calculateStats(state.p1), p2: calculateStats(state.p2),
+        system: calculateSystem(state.p1, state.p2) });
+    },
+    advance: seconds => {
+      const n=Math.ceil(seconds*240);
+      for(let i=0;i<n;i++)updatePhysics(seconds/n,true);
+      const {p1,p2}=physicsState.current;
+      setUiState(prev=>({...prev,p1:calculateStats(p1),p2:calculateStats(p2),system:calculateSystem(p1,p2)}));
+    },
+    play: () => setPlayback(true),
+    pause: () => setPlayback(false),
+    reset: handleReset,
+  });
 
   return (
     <div className="w-full h-full min-h-0 overflow-y-auto xl:overflow-hidden bg-[#050508] text-white p-2 sm:p-4">

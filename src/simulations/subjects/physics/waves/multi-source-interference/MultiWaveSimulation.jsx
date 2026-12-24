@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 // src/simulations/subjects/physics/waves/multi-source-interference/MultiWaveSimulation.jsx
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import VideoRecorderControls from "@/components/shared/video/VideoRecorderControls.jsx";
@@ -103,7 +104,9 @@ export default function MultiWaveSimulation() {
   const embedded = embeddedRef.current;
 
   // --- State ---
-  const [isSimulating, setIsSimulating] = useState(true);
+  const [isSimulating, setIsSimulating] = useState(
+    () => !new URLSearchParams(window.location.search).get("remoteSessionId")
+  );
   const [renderMode, setRenderMode] = useState(embedded.values.renderMode);
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(embedded.values.durationSeconds);
@@ -306,7 +309,7 @@ export default function MultiWaveSimulation() {
     }
     return startRecording(mode, input.durationSeconds ?? recordingSeconds);
   };
-  const multiWaveMcpStatus = useMultiWaveWebMcp({
+  const waveActions = {
     enabled: !embedded.embeddedMcpApp,
     getState: () => ({ simulationId: "physics.waves.multi-source-interference",
       running: isSimulating, elapsedSeconds: elapsedRef.current, renderMode,
@@ -357,7 +360,73 @@ export default function MultiWaveSimulation() {
       if (!result) throw Object.assign(new Error("No completed video to download."), { code: "VIDEO_NOT_READY" });
       return result;
     },
+  };
+  const advanceGrid = useCallback(st => {
+    elapsedRef.current += SIMULATION_DT;
+    const stepSources = getAnimatedSources(sources, elapsedRef.current);
+    stepWave(st, { ...medium, sourceMode: "none" }, SIMULATION_DT);
+    applyMultiSources(st, stepSources, SIMULATION_DT);
+  }, [medium, sources]);
+  const selectedSource = useRef(1);
+  useLiveControls("physics.waves.multi-source-interference", {
+    read: () => {
+      const selected = Math.min(selectedSource.current, sources.length);
+      const source = sources[selected - 1];
+      const state = stateRef.current;
+      const settings = { ...source };
+      delete settings.id;
+      delete settings.color;
+      return {
+        running: isSimulating, elapsedSeconds: elapsedRef.current,
+        parameters: {
+          renderMode, ...medium, ...waterStyle, durationSeconds: recordingSeconds, fps: recordingFps,
+          sourceCount: sources.length, sourceIndex: selected,
+          phase: 0, ...settings,
+        },
+        sources: getAnimatedSources(sources, elapsedRef.current).map(({ id, x, y, active, frequency, amplitude }) =>
+          ({ id, x, y, active, frequency, amplitude })),
+        centerDisplacement: state?.u[Math.floor(SIM_H / 2) * SIM_W + Math.floor(SIM_W / 2)] ?? null,
+      };
+    },
+    configure: patch => {
+      const { sourceCount = sources.length, sourceIndex, durationSeconds, fps, ...values } = patch;
+      const selected = sourceIndex ?? Math.min(selectedSource.current, sourceCount);
+      if (selected < 1 || selected > sourceCount) throw Error("sourceIndex exceeds sourceCount");
+      const fields = ["x", "y", "active", "frequency", "amplitude", "phase", "motion",
+        "motionSpeed", "motionRadius", "motionPhase", "pulseEnabled", "pulseOnTime", "pulseOffTime", "sourceSize"];
+      const sourcePatch = {};
+      for (const key of fields) {
+        if (Object.hasOwn(values, key)) { sourcePatch[key] = values[key]; delete values[key]; }
+      }
+      selectedSource.current = selected;
+      if (sourceCount !== sources.length || Object.keys(sourcePatch).length) {
+        const next = sources.slice(0, sourceCount);
+        let lastId = Math.max(0, ...next.map(s => s.id));
+        while (next.length < sourceCount) {
+          next.push(makeSource({ id: ++lastId, x: (next.length + 1) / (sourceCount + 1),
+            y: 0.5, frequency: 2, amplitude: 2, active: true, phase: 0 }));
+        }
+        next[selected - 1] = { ...next[selected - 1], ...sourcePatch };
+        setSources(next);
+      }
+      configureVideo({ durationSeconds, fps });
+      waveActions.configure(values);
+    },
+    play: () => setIsSimulating(true),
+    pause: () => setIsSimulating(false),
+    advance: seconds => {
+      const state = stateRef.current;
+      if (!state || !Number.isFinite(seconds) || seconds <= 0 || seconds > 2)
+        throw Error("Expected a ready wave grid and a step of at most two seconds");
+      setIsSimulating(false);
+      const total = simAccumulatorRef.current + seconds;
+      const count = Math.floor(total / SIMULATION_DT + 1e-10);
+      simAccumulatorRef.current = Math.max(0, total - count * SIMULATION_DT);
+      for (let i = 0; i < count; i++) advanceGrid(state);
+    },
+    reset: () => { handleReset(); setIsSimulating(false); },
   });
+  const multiWaveMcpStatus = useMultiWaveWebMcp(waveActions);
 
   // --- Main Loop ---
   const draw = useCallback(() => {
@@ -392,12 +461,7 @@ export default function MultiWaveSimulation() {
         simAccumulatorRef.current >= SIMULATION_DT &&
         stepsThisFrame < maxStepsPerFrame
       ) {
-        elapsedRef.current += SIMULATION_DT;
-        const stepSources = getAnimatedSources(sources, elapsedRef.current);
-
-        // We pass sourceMode: "none" to stepWave because sources are handled here.
-        stepWave(st, { ...medium, sourceMode: "none" }, SIMULATION_DT);
-        applyMultiSources(st, stepSources, SIMULATION_DT);
+        advanceGrid(st);
 
         simAccumulatorRef.current -= SIMULATION_DT;
         stepsThisFrame += 1;
@@ -438,7 +502,7 @@ export default function MultiWaveSimulation() {
     ctx.restore();
 
     rafRef.current = requestAnimationFrame(draw);
-  }, [isSimulating, medium, renderMode, sources, draggingId, waterStyle]);
+  }, [isSimulating, advanceGrid, renderMode, sources, draggingId, waterStyle]);
 
   // Helper to draw UI on top of canvas
   const drawOverlays = (ctx, w, h, visibleSources) => {

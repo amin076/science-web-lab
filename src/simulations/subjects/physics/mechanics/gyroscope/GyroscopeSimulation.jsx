@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 // src/simulations/subjects/physics/mechanics/gyroscope/GyroscopeSimulation.jsx
 
 import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
@@ -97,6 +98,33 @@ export default function GyroscopeSimulation() {
   const setParam = useCallback((key, value) => {
     setParams((previous) => ({ ...previous, [key]: value }));
   }, []);
+
+  useLiveControls("physics.mechanics.gyroscope", {
+    read: () => ({
+      running, parameters: { ...params, showAnalysis },
+      elapsedSeconds: frameRef.current.t, physics: { ...frameRef.current },
+    }),
+    configure: ({ showAnalysis: analysis, ...patch }) => {
+      if (analysis !== undefined) setShowAnalysis(analysis);
+      if (!Object.keys(patch).length) return;
+      const next = { ...params, ...patch };
+      frameRef.current = stepGyroscope(frameRef.current, next, 0);
+      setPhysicsState(frameRef.current);
+      setParams(next);
+    },
+    play: () => setRunning(true),
+    pause: () => setRunning(false),
+    advance: (seconds) => {
+      const count = Math.ceil(seconds * DEFAULT_CHART_CONFIG.sampleRate);
+      for (let i = 0; i < count; i++) {
+        frameRef.current = stepGyroscope(frameRef.current, params, seconds / count);
+        pushCapped(samplesRef.current, frameRef.current, DEFAULT_CHART_CONFIG.maxPoints);
+      }
+      setPhysicsState(frameRef.current);
+      setChartData([...samplesRef.current]);
+    },
+    reset: onReset,
+  });
 
   return (
     <div

@@ -8,6 +8,7 @@ import {
 } from "../engine/dopplerEngine";
 
 export function useDopplerSimulation({
+  elapsedRef,
   isRunning,
   setObserver,
   setSources,
@@ -117,6 +118,7 @@ export function useDopplerSimulation({
       // Keep ordinary/manual simulation playback tied to real elapsed time.
       // Ignore only very large gaps, which are more likely a suspended tab.
       const dt = rawDt > 1 ? 0 : rawDt;
+      if (elapsedRef) elapsedRef.current += dt;
 
       lastTimeRef.current = now;
 
@@ -132,7 +134,7 @@ export function useDopplerSimulation({
           sources: prevSources,
           observer: observerRef.current,
           dt,
-          now,
+          now: elapsedRef?.current ?? now,
         });
 
         applyVoiceUpdates(result.voiceUpdates);
@@ -145,5 +147,5 @@ export function useDopplerSimulation({
     requestRef.current = requestAnimationFrame(tick);
 
     return () => cancelAnimationFrame(requestRef.current);
-  }, [isRunning, setObserver, setSources, observerRef, directorStatusRef]);
+  }, [isRunning, setObserver, setSources, observerRef, directorStatusRef, elapsedRef]);
 }

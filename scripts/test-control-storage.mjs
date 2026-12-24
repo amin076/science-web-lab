@@ -1,3 +1,4 @@
+import {execFileSync} from "node:child_process";
 import assert from "node:assert/strict";
 import {service,documents,validateStoredValue} from "./session-fixture.mjs";
 import {listSimulationControlAdapters,requireSimulationControlAdapter}
@@ -16,9 +17,10 @@ const patches={
 };
 let reproduced=0;
 for(const {id,commands} of listSimulationControlAdapters()){
-  // Camera-only visual sessions deliberately do not implement physics configure/advance.
-  // Their revision and input-validation contract has its own generic camera test.
-  if(!commands.includes('configure'))continue;
+  // Browser-owned models are tested through the same fixture in a separate
+  // process below, keeping each test within the 40-session hourly limit.
+  if(service.getControlDescriptor(id).execution==="browser")continue;
+  assert(commands.includes("configure"));
   const adapter=requireSimulationControlAdapter(id);
   try{validateStoredValue(adapter.create({}));}catch(error){assert.match(error.message,/nested arrays/);reproduced++;}
   const created=await service.createControlSession({},id);
@@ -81,3 +83,5 @@ documents.set("simulationControlHourlyLimitsV1/action-"+hour,{count:1200});
 await assert.rejects(service.commandControlSession({...b,request}),{code:"GLOBAL_CONTROL_LIMIT"});
 assert.equal((await service.readControlSession(b)).revision,1);
 console.log("Independent session quotas, global ceiling and atomic rejection PASS");
+
+execFileSync(process.execPath,["scripts/test-browser-model-contract.mjs"],{stdio:"inherit"});

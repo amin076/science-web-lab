@@ -47,7 +47,8 @@ export async function handleControlHttp(req,res){
    }
    if(req.method==="POST"&&local.length===3&&local[2]==="view"){
     if(!validBody(req))return send(res,400,{error:"INVALID_BODY"});
-    return send(res,200,await acknowledgeView({sessionId,token,revision:req.body.revision,build:req.body.build}));
+    return send(res,200,await acknowledgeView({sessionId,token,revision:req.body.revision,build:req.body.build,
+      observation:req.body.observation,clientId:req.body.clientId,sequence:req.body.sequence}));
    }
    if(req.method==="POST"&&local.length===3&&local[2]==="commands"){
     if(!validBody(req)||JSON.stringify(req.body).length>16000)

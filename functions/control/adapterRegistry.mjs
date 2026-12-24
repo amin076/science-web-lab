@@ -24,7 +24,9 @@ import {createSolarSessionModel,SOLAR_V2_SCHEMA,SOLAR_SCHEMA,SOLAR_DEFAULTS} fro
 import {createRegularPolygonModel,POLYGON_SCHEMA,POLYGON_DEFAULTS} from "../api/engine/regularPolygonModel.mjs";
 import {coulombAdapter} from "./coulomb3D.mjs";
 import {twoBodyAdapter} from "./twoBody.mjs";
+import {liveAdapters} from "./liveAdapter.mjs";
 const modelAdapters=[
+ ...liveAdapters,
  coulombAdapter,twoBodyAdapter,
  createModelSessionAdapter({id:"math.geometry.fractals-2d",model:createFractalModel,schema:FRACTAL_SCHEMA,defaults:FRACTAL_DEFAULTS,units:"unitless plane, degrees, iterations",cameraBounds:{x:[-1000000,1000000],y:[-1000000,1000000],zoom:[0.2,50000]}}),
  createModelSessionAdapter({id:"math.geometry.regular-polygons-circle",model:createRegularPolygonModel,schema:POLYGON_SCHEMA,defaults:POLYGON_DEFAULTS,units:"R, R², degrees, seconds"}),

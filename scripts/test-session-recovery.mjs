@@ -37,7 +37,22 @@ function checkNumbers(x){
 const close=(actual,target)=>assert.ok(Math.abs(actual-target)<1e-8,actual+" != "+target);
 const sessions=listSimulationControlAdapters().filter(({id,adapterVersion})=>
   Object.hasOwn(patches,id.split(".").at(-1)) || adapterVersion==="esbiko-universal-three-camera.v1");
-assert.ok(sessions.length>=18,"A baseline session adapter is missing");
+assert.equal(sessions.length,11,"All original checkpoint engines are required");
+// Camera-only sessions have been upgraded to native models. Preserve camera
+// replay and validation coverage against the upgraded adapters.
+const upgraded=listSimulationControlAdapters().filter(a=>a.execution==="browser"&&a.cameraMode==="orbit"&&a.commands.includes("set_camera"));
+assert.equal(upgraded.length,7);
+for(const {id} of upgraded){
+  const a=requireSimulationControlAdapter(id),doc=a.create(),previous=structuredClone(doc);
+  assert.throws(()=>a.execute(doc,{action:"set_camera",camera:{zoom:-1}}));
+  assert.deepEqual(doc,previous);
+  const request={action:"set_camera",camera:{yawDegrees:35,zoom:2}};
+  const next=a.execute(doc,request).document;
+  assert.deepEqual(next,a.execute(restore(doc),request).document);
+  assert.equal(next.camera.zoom,2);
+  assert.equal(next.revision,1);
+  assert.deepEqual(a.expose(restore(next)),a.expose(next));
+}
 for(const {id,commands} of sessions){
   const a=requireSimulationControlAdapter(id);
   const name=id.split(".").at(-1);

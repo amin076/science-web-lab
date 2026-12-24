@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import SeesawControlPanel from "./SeesawControlPanel.jsx";
 import {
@@ -147,6 +148,7 @@ const SeesawSimulator = () => {
   const [selectedWeight, setSelectedWeight] = useState(null);
   const [draggingWeight, setDraggingWeight] = useState(null);
 
+  const elapsed = useRef(0);
   const lastTimeRef = useRef(null);
   const requestRef = useRef();
 
@@ -175,6 +177,7 @@ const SeesawSimulator = () => {
       if (previous !== null) {
         const { allWeights, damping, friction } = inputs.current;
         const dt = Math.min(Math.max((now - previous) / 1000, 0), 0.05);
+        elapsed.current += dt;
         setSeesawData((beam) => stepSeesaw(beam, allWeights, damping, friction, dt));
       }
       requestRef.current = requestAnimationFrame(loop);
@@ -233,6 +236,57 @@ const SeesawSimulator = () => {
       window.removeEventListener("pointercancel", endDrag);
     };
   }, []);
+
+  const resetBeam = () => {
+    setIsSimulating(false);
+    elapsed.current = 0;
+    setSeesawData((beam) => ({
+      ...beam, angle: 0, angularVelocity: 0, angularAcceleration: 0,
+    }));
+  };
+
+  useLiveControls("physics.mechanics.seesaw", {
+    read: () => {
+      const { fulcrumHeight, leftArmLength, rightArmLength, plankMass } = seesawData;
+      const parameters = { fulcrumHeight, leftArmLength, rightArmLength, plankMass,
+        damping, friction, showVectors, showInfo };
+      for (const load of allWeights) {
+        parameters[`weight${load.id}Position`] = load.position;
+        parameters[`weight${load.id}Placed`] = load.placed;
+      }
+      return { running: isSimulating, elapsedSeconds: elapsed.current, parameters,
+        weights: allWeights, beam: seesawData,
+        physics: measureSeesaw(seesawData, allWeights, damping, friction) };
+    },
+    configure: (patch) => {
+      const next = { ...seesawData };
+      for (const key of ["fulcrumHeight", "leftArmLength", "rightArmLength", "plankMass"]) {
+        if (key in patch) next[key] = patch[key];
+      }
+      const loads = allWeights.map((load) => {
+        const requested = patch[`weight${load.id}Position`];
+        const position = weightPosition(requested ?? load.position, next);
+        if (requested !== undefined && position !== requested) {
+          throw new Error("Weight outside the beam. Check arm lengths in metres.");
+        }
+        return { ...load, position, placed: patch[`weight${load.id}Placed`] ?? load.placed };
+      });
+      setSeesawData(constrainBeam(next));
+      setAllWeights(loads);
+      if ("damping" in patch) setDamping(patch.damping);
+      if ("friction" in patch) setFriction(patch.friction);
+      if ("showVectors" in patch) setShowVectors(patch.showVectors);
+      if ("showInfo" in patch) setShowInfo(patch.showInfo);
+    },
+    play: () => setIsSimulating(true),
+    pause: () => setIsSimulating(false),
+    advance: (seconds) => {
+      const beam = stepSeesaw(seesawData, allWeights, damping, friction, seconds);
+      elapsed.current += seconds;
+      setSeesawData(beam);
+    },
+    reset: resetBeam,
+  });
 
   // --- RENDERER ---
   const handleRender = useCallback(
@@ -379,15 +433,7 @@ const SeesawSimulator = () => {
           isSimulating={isSimulating}
           onStart={() => setIsSimulating(true)}
           onPause={() => setIsSimulating(false)}
-          onReset={() => {
-            setIsSimulating(false);
-            setSeesawData((p) => ({
-              ...p,
-              angle: 0,
-              angularVelocity: 0,
-              angularAcceleration: 0,
-            }));
-          }}
+          onReset={resetBeam}
         />
 
         <div className="flex-1 min-h-0 rounded-2xl overflow-hidden shadow-2xl border border-white/10 bg-black/40 relative">

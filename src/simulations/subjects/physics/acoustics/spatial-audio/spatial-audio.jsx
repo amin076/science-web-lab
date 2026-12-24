@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { readEmbeddedMcpParameters } from "@/platform/agent";
 import { createSafeToolExecutor, registerWebMcpTools, getDocumentModelContext } from "@/webmcp/registerWebMcpTools.js";
@@ -36,6 +37,22 @@ const SpatialAudioLab = () => {
     playingRef.current = false;
     setIsPlaying(false);
   };
+  const [preview, setPreview] = useState(false);
+  useLiveControls("physics.acoustics.spatial-audio", {
+    read: () => {
+      const { x, z, volume } = currentRef.current;
+      const distanceM = Math.hypot(x, z);
+      return { parameters: { x, z, volume }, distanceM, running: preview,
+        audioPlaying: playingRef.current, inverseDistanceGain: 1 / Math.max(1, distanceM) };
+    },
+    configure: patch => {
+      if (patch.volume !== undefined) setVolume(patch.volume);
+      setPos(previous => ({ x: patch.x ?? previous.x, z: patch.z ?? previous.z }));
+    },
+    play: () => { stopAudio(); setPreview(true); },
+    pause: () => { stopAudio(); setPreview(false); },
+    reset: () => { stopAudio(); setPreview(false); setPos({ x: 2, z: -2 }); setVolume(0.5); },
+  });
   const initAudio = () => {
     if (audioCtxRef.current) return audioCtxRef.current;
     const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
@@ -60,6 +77,7 @@ const SpatialAudioLab = () => {
       return { playing:false, audioContextState:audioCtxRef.current?.state ?? "not-created" };
     }
     if (playingRef.current) return { playing:true, audioContextState:audioCtxRef.current?.state };
+    setPreview(false);
     const ctx=initAudio();
     if (ctx.state === "suspended") await ctx.resume();
     if (ctx.state !== "running") {
@@ -248,12 +266,12 @@ const SpatialAudioLab = () => {
     // 4. Draw Sound Source (The draggable thing)
     // Always draw a faint ring so user knows what to drag
     p5.noFill();
-    p5.stroke(isPlaying ? "cyan" : "rgba(255, 255, 255, 0.3)");
+    p5.stroke(isPlaying || preview ? "cyan" : "rgba(255, 255, 255, 0.3)");
     p5.strokeWeight(1);
     p5.circle(sourceX, sourceY, 60);
 
     // Animation when playing
-    if (isPlaying) {
+    if (isPlaying || preview) {
       p5.stroke(34, 211, 238, 150);
       const waveSize = (p5.frameCount % 60) * 1.5;
       p5.circle(sourceX, sourceY, 40 + waveSize);
@@ -348,7 +366,7 @@ const SpatialAudioLab = () => {
             <div className="absolute top-2 left-2 z-10 bg-black/60 px-2 py-1 rounded-lg border border-white/10 flex items-center gap-2 pointer-events-none">
               <Move size={16} className="text-slate-300" />
               <span className="text-xs font-bold text-slate-200">
-                DRAG THE DOT LABELED "SPEAKER"
+                {preview ? "SILENT PREVIEW · " + Math.hypot(pos.x, pos.z).toFixed(2) + " m" : 'DRAG THE DOT LABELED "SPEAKER"'}
               </span>
             </div>
 

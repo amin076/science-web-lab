@@ -1,4 +1,5 @@
 /* eslint-env node */
+import {prepareBrowserReport} from "./browserObservation.mjs";
 import release from "../api/data/labStandard.generated.json" with {type:"json"};
 import admin from "firebase-admin";
 import {createHash,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
@@ -60,6 +61,7 @@ async function authorizedSnapshot(id,token){
 }
 function checkVersion(data){
  const current=getControlDescriptor(data.simulationId).adapterVersion;
+ if(data.sessionVersion==="esbiko-universal-three-camera.v1" && current==="esbiko-browser-model.v1")return;
  if(data.sessionVersion && data.sessionVersion!==current)
   throw failure(409,"SESSION_VERSION_CHANGED","Create a new session for this version");
 }
@@ -75,11 +77,16 @@ export async function readControlSession({sessionId,token,includeCheckpoint=fals
  checkVersion(data);
  if(Number.isInteger(sinceRevision)&&sinceRevision===data.revision)
   return {sessionId,revision:data.revision,unchanged:true};
- return {sessionId,...publicDoc(data,includeCheckpoint)};
+ const doc=publicDoc(data,includeCheckpoint);
+ if(doc.execution==="browser" && doc.reportedAt){
+   doc.ageSeconds=Math.max(0,Math.floor((Date.now()-Date.parse(doc.reportedAt))/1000));
+   if(doc.ageSeconds>=30&&doc.delivery==="observed")doc.delivery="stale";
+ }
+ return {sessionId,...doc};
 }
 // A receipt says that an authenticated client applied a model snapshot.
 // It cannot prove GPU pixels, camera animation completion, or human attention.
-export async function acknowledgeView({sessionId,token,revision,build}){
+export async function acknowledgeView({sessionId,token,revision,build,clientId,sequence,observation}){
  validateId(sessionId);
  if(!Number.isSafeInteger(revision)||revision<0||build!==release.revision)
   throw failure(409,"VIEW_MISMATCH","Reload the lab for the current version");
@@ -91,6 +98,11 @@ export async function acknowledgeView({sessionId,token,revision,build}){
   if(!validToken(data.tokenHash,token))throw failure(403,"INVALID_SESSION_TOKEN","Invalid session token");
   expireCheck(data);checkVersion(data);
   if(revision!==data.revision)throw failure(409,"REVISION_CONFLICT","Read the latest revision");
+  if(getControlDescriptor(data.simulationId).execution==="browser"){
+   const update=prepareBrowserReport(data,{revision,build,clientId,sequence,observation});
+   tx.update(ref,update);
+   return {revision,accepted:true};
+  }
   if(data.attached?.revision!==revision || data.attached?.build!==build)
    tx.update(ref,{attached:{revision,build,reportedAt:new Date().toISOString(),kind:"client-applied"}});
   return {revision,accepted:true};

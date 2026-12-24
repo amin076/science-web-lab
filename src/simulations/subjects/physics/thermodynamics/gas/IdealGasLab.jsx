@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { readEmbeddedMcpParameters } from "@/platform/agent";
 import { createSafeToolExecutor, registerWebMcpTools, getDocumentModelContext } from "@/webmcp/registerWebMcpTools.js";
@@ -133,6 +134,21 @@ export default function IdealGasLab() {
       .catch(error=>{if(!controller.signal.aborted)console.warn("Ideal Gas MCP",error);});
     return () => controller.abort();
   }, []);
+  useLiveControls("physics.thermodynamics.gas", {
+    read: () => ({ running: false, parameters: { ...gas }, moles: n, gasConstantLAtmPerMolK: R }),
+    configure: ({ lockedParam: held, ...values }) => {
+      if (Object.keys(values).length > 1) throw Error("Set only one independent gas quantity.");
+      // Compute atomically: an impossible second change must not mutate the lock.
+      let next = gasRef.current;
+      if (held !== undefined) next = calculateGasChange(next, "lockedParam", held);
+      for (const [name, value] of Object.entries(values)) next = calculateGasChange(next, name, value);
+      gasRef.current = next;
+      setGas(next);
+      setWarning(null);
+    },
+    reset: actionsRef.current.reset,
+  });
+
   const updateSystem = (target,newValue) => {
     const key = { V:"volume", T:"temperature", P:"pressure" }[target];
     if (!key) return;

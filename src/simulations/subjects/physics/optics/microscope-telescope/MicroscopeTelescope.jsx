@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Chip, Stack, Typography, Slider, FormControlLabel, Switch, ToggleButton, ToggleButtonGroup, Alert } from '@mui/material';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
@@ -43,6 +44,27 @@ export default function MicroscopeTelescope() {
   const actions = { getState, configure, setPlayback: playback, reset,
     startVideo: input => recorder.current.startVideo(input), stopVideo: () => recorder.current.stopVideo(),
     getVideoStatus: () => recorder.current.getVideoStatus(), downloadVideo: () => recorder.current.downloadVideo() };
+  useLiveControls(instrumentId, {
+    read: () => {
+      const { parameters, running, optics, animationTime } = getState();
+      return {
+        parameters, running, elapsedSeconds: animationTime,
+        focused: optics.focused, focusTargetMm: optics.focusTargetMm,
+        angularMagnification: optics.angularMagnification, paraxialValid: optics.paraxialValid,
+        intermediateImageDistanceM: optics.intermediateImageDistance,
+        finalImageDistanceM: optics.finalImageDistance,
+        finalImageKind: optics.finalImageKind, exitAngularSpreadRad: optics.exitAngularSpread,
+      };
+    },
+    advance: seconds => {
+      playback({ running: false });
+      live.current.animationTime += seconds;
+      viewport.current?.resize();
+    },
+    configure, reset,
+    play: () => playback({ running: true }),
+    pause: () => playback({ running: false }),
+  });
   const status = useAgentSimulationTools({ simulationId: instrumentId, prefix: 'optical_instruments', properties: instrumentParameters, actions });
   const api = useRef(actions); api.current = actions;
   useEffect(() => {

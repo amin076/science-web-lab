@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 import React, { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { readEmbeddedMcpParameters } from "@/platform/agent";
 import { createSafeToolExecutor, registerWebMcpTools, getDocumentModelContext } from "@/webmcp/registerWebMcpTools.js";
@@ -34,7 +35,9 @@ export default function SurfaceWavesDoubleSlit() {
       damping: 0.015, barrierEnabled: true, barrierX01: 0.5,
       barrierThickness: 3, slitGap: 30, slitWidth: 8,
     }), []);
-  const [isSimulating, setIsSimulating] = useState(true);
+  const [isSimulating, setIsSimulating] = useState(
+    () => !new URLSearchParams(window.location.search).get("remoteSessionId")
+  );
   const [sourceMode, setSourceMode] = useState(initialMcp.values.sourceMode);
   const [amplitude, setAmplitude] = useState(initialMcp.values.amplitude);
   const [frequency, setFrequency] = useState(initialMcp.values.frequency);
@@ -58,6 +61,56 @@ export default function SurfaceWavesDoubleSlit() {
     frequency: setFrequency, waveSpeed: setWaveSpeed, damping: setDamping,
     barrierEnabled: setBarrierEnabled, barrierX01: setBarrierX01,
     barrierThickness: setBarrierThickness, slitGap: setSlitGap, slitWidth: setSlitWidth };
+
+  const applyTankSettings = useCallback(values => {
+    const next = { ...agentLiveRef.current, ...values };
+    const geometry = slitGeometry(SIM_H, next.slitGap, next.slitWidth);
+    if (geometry.adjusted || !Number.isInteger(next.barrierThickness))
+      throw new Error("Use integer cells. Maximum slitWidth for this gap: " + Math.min(40, geometry.maxRadius));
+    for (const [key,value] of Object.entries(values)) agentSettersRef.current[key](value);
+    setAdjusted(false);
+    agentLiveRef.current = { ...next, adjusted: false,
+      widthCells: geometry.widthCells, separationCells: geometry.separationCells };
+  }, []);
+  const lastPulse = useRef(null);
+  useLiveControls("physics.waves.surface-waves-double-slit", {
+    read: () => {
+      const { running, separationCells, widthCells, adjusted, ...parameters } = agentLiveRef.current;
+      const wave = stateRef.current;
+      return {
+        parameters: { ...parameters, ...lastPulse.current }, running, separationCells, widthCells, adjusted,
+        sourceDisplacement: wave?.u[Math.floor(SIM_H / 2) * SIM_W + 15] ?? null,
+        elapsedSeconds: wave?.t ?? 0,
+        centerDisplacement: wave?.u[Math.floor(SIM_H / 2) * SIM_W + Math.floor(SIM_W / 2)] ?? null,
+        downstreamDisplacement: wave?.u[Math.floor(SIM_H / 2) * SIM_W + Math.floor(0.75 * SIM_W)] ?? null,
+      };
+    },
+    configure: ({ pulseX, pulseY, ...patch }) => {
+      if ((pulseX === undefined) !== (pulseY === undefined)) throw Error("Both pulse coordinates are required");
+      if (pulseX !== undefined) {
+        if ((patch.sourceMode ?? agentLiveRef.current.sourceMode) !== "click")
+          throw Error("Choose click mode to inject a pulse");
+        if (!stateRef.current) throw Error("Wave grid not ready");
+      }
+      applyTankSettings(patch);
+      if (pulseX !== undefined) {
+        injectPulse(stateRef.current, pulseX, pulseY, agentLiveRef.current.amplitude * 5, 8);
+        lastPulse.current = { pulseX, pulseY };
+      }
+    },
+    play: () => setIsSimulating(true),
+    pause: () => setIsSimulating(false),
+    advance: seconds => {
+      if (!stateRef.current) throw Error("Wave grid not ready");
+      setIsSimulating(false);
+      stepWave(stateRef.current, getPhysicsParams(), seconds);
+    },
+    reset: () => {
+      setIsSimulating(false);
+      if (stateRef.current) clearWave(stateRef.current);
+      lastPulse.current = null;
+    },
+  });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -99,14 +152,7 @@ export default function SurfaceWavesDoubleSlit() {
               throw new Error("Invalid ripple parameter: " + key);
             }
           }
-          const next = { ...agentLiveRef.current, ...values };
-          const geometry = slitGeometry(SIM_H, next.slitGap, next.slitWidth);
-          if (geometry.adjusted || !Number.isInteger(next.barrierThickness))
-            throw new Error("Use integer cells. Maximum slitWidth for this gap: " + Math.min(40, geometry.maxRadius));
-          for (const [key,value] of Object.entries(values)) agentSettersRef.current[key](value);
-          setAdjusted(false);
-          agentLiveRef.current = { ...next, adjusted: false,
-            widthCells: geometry.widthCells, separationCells: geometry.separationCells };
+          applyTankSettings(values);
           return { accepted: values };
         }),
       },
@@ -137,7 +183,7 @@ export default function SurfaceWavesDoubleSlit() {
     registerWebMcpTools({modelContext:getDocumentModelContext(),tools,signal:controller.signal})
       .catch((error)=>{if(!controller.signal.aborted)console.warn("Ripple WebMCP:",error);});
     return () => controller.abort();
-  }, []);
+  }, [applyTankSettings]);
 
   const getPhysicsParams = useCallback(
     () => ({
@@ -205,6 +251,7 @@ export default function SurfaceWavesDoubleSlit() {
   const handleReset = () => {
     const st = stateRef.current;
     if (st) clearWave(st);
+    lastPulse.current = null;
     setIsSimulating(true);
   };
 
@@ -257,6 +304,7 @@ export default function SurfaceWavesDoubleSlit() {
     const y = Math.floor((e.clientY - rect.top - (rect.height - SIM_H * scale) / 2) / scale);
     if (x < 0 || x >= SIM_W || y < 0 || y >= SIM_H) return;
     injectPulse(st, x, y, amplitude * 5, 8);
+    lastPulse.current = { pulseX: x, pulseY: y };
   };
 
   return (

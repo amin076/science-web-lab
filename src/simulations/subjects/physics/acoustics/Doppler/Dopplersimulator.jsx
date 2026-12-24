@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 // src/simulations/subjects/physics/acoustics/Doppler/Dopplersimulator.jsx
 import { useEffect, useRef, useState } from "react";
 
@@ -7,7 +8,7 @@ import DopplerControls from "./components/DopplerControls";
 import { useDopplerSimulation } from "./hooks/useDopplerSimulation";
 import { useDopplerDirector } from "./hooks/useDopplerDirector";
 import { useDopplerWebMcp } from "./hooks/useDopplerWebMcp";
-import { refreshDopplerMeasurements } from "./engine/dopplerEngine";
+import { refreshDopplerMeasurements, stepDopplerObserver, stepDopplerSources } from "./engine/dopplerEngine";
 import {
   configureDopplerExperiment,
   configureDopplerScene,
@@ -99,7 +100,12 @@ const DopplerSimulator = () => {
   const initialMcpStateRef = useRef(null);
 
   if (!initialMcpStateRef.current) {
-    initialMcpStateRef.current = createEmbeddedMcpInitialState();
+    const initial = createEmbeddedMcpInitialState();
+    const remote = typeof window !== "undefined" && !!new URLSearchParams(window.location.search).get("remoteSessionId");
+    if (remote && !initial.state.sources.length) {
+      initial.state = configureDopplerExperiment(initial.state, { motion: "approaching" });
+    }
+    initialMcpStateRef.current = { ...initial, remote };
   }
 
   const {
@@ -121,6 +127,8 @@ const DopplerSimulator = () => {
   const recorderRef = useRef(null);
   const voicesRef = useRef({});
   const observerRef = useRef(observer);
+  const remoteSilent = useRef(false);
+  const elapsedRef = useRef(0);
   const runtimeStateRef = useRef({ mode, isRunning, observer, sources });
 
   runtimeStateRef.current = { mode, isRunning, observer, sources };
@@ -235,7 +243,7 @@ const DopplerSimulator = () => {
     baseFreq,
     pan,
   ) => {
-    if (!audioCtxRef.current) return;
+    if (remoteSilent.current || !audioCtxRef.current) return;
 
     let voice = voicesRef.current[sourceId];
 
@@ -302,11 +310,12 @@ const DopplerSimulator = () => {
   };
 
   const togglePlay = async () => {
-    await initAudio();
+    if (!isRunning) { remoteSilent.current = false; await initAudio(); }
     setIsRunning((prev) => !prev);
   };
 
   const handleReset = () => {
+    elapsedRef.current = 0;
     setIsRunning(false);
     setObserver({ x: 500, v: 0 });
     setSources([]);
@@ -315,7 +324,7 @@ const DopplerSimulator = () => {
 
   const addSource = () => {
     setSources((prev) => [...prev, createSource(null, mode)]);
-    if (isRunning) initAudio();
+    if (isRunning && !remoteSilent.current) initAudio();
   };
 
   const addCarPreset = (presetKey) => {
@@ -324,7 +333,7 @@ const DopplerSimulator = () => {
     setSources([createSource(presetKey, MODES.CAR)]);
     stopAllVoices();
 
-    if (isRunning) initAudio();
+    if (isRunning && !remoteSilent.current) initAudio();
   };
 
   const removeSource = (id) => {
@@ -400,7 +409,7 @@ const DopplerSimulator = () => {
       throw error;
     }
 
-    if (action === "run") await initAudio();
+    if (action === "run") { remoteSilent.current = false; await initAudio(); }
 
     const nextState = {
       ...runtimeStateRef.current,
@@ -416,6 +425,7 @@ const DopplerSimulator = () => {
   };
 
   const resetSceneState = () => {
+    elapsedRef.current = 0;
     const nextState = createResetDopplerState();
 
     runtimeStateRef.current = nextState;
@@ -458,6 +468,7 @@ const DopplerSimulator = () => {
   // rate follows the exact same planned source/observer crossing sequence as
   // the recorded and live director visuals.
   useDopplerSimulation({
+    elapsedRef: initialMcpStateRef.current.remote ? elapsedRef : null,
     isRunning,
     setObserver,
     setSources,
@@ -466,6 +477,64 @@ const DopplerSimulator = () => {
     muteAllVoices,
     stopInactiveVoices,
     directorStatusRef: director.statusRef,
+  });
+
+  const applyScientificState = next => {
+    stopAllVoices();
+    runtimeStateRef.current = next;
+    observerRef.current = next.observer;
+    setMode(next.mode);
+    setObserver(next.observer);
+    setSources(next.sources);
+    setIsRunning(next.isRunning);
+  };
+  const sourceMotion = ({ sources: [s], observer: o }) => !s ? "approaching" :
+    s.v === 0 ? "stationary" : (o.x - s.x) * s.v > 0 ? "approaching" : "receding";
+  const configureLive = patch => {
+    const current = runtimeStateRef.current;
+    const prior = sourceMotion(current);
+    const motion = patch.motion ?? (prior === "stationary" && patch.sourceSpeedMps > 0 ? "approaching" : prior);
+    const resume = prior === "stationary" && motion !== "stationary" ? { sourceSpeedMps: 20 } : {};
+    const next = configureDopplerExperiment(current, { ...resume, ...patch, motion, instrument: "sine" });
+    elapsedRef.current = 0;
+    applyScientificState({ ...next, isRunning: false });
+  };
+  useLiveControls("physics.acoustics.doppler", {
+    read: () => {
+      const state = runtimeStateRef.current;
+      const s = state.sources[0];
+      return {
+        ...getDopplerStateSnapshot(state), running: state.isRunning,
+        elapsedSeconds: elapsedRef.current,
+        parameters: {
+          observerPositionM: state.observer.x, observerVelocityMps: state.observer.v,
+          ...(s ? { motion: sourceMotion(state), emittedFrequencyHz: s.baseFreq,
+            sourceSpeedMps: Math.abs(s.v), sourcePositionM: s.x } : {}),
+        },
+      };
+    },
+    configure: configureLive,
+    pause: () => setPlaybackState("pause"),
+    play: () => {
+      if (!runtimeStateRef.current.sources.length) configureLive({});
+      remoteSilent.current = true;
+      stopAllVoices();
+      setIsRunning(true);
+    },
+    reset: resetSceneState,
+    advance: seconds => {
+      if (!runtimeStateRef.current.sources.length) configureLive({});
+      const state = runtimeStateRef.current;
+      let observer = state.observer, sources = state.sources;
+      const steps = Math.ceil(seconds * 60);
+      const dt = seconds / steps;
+      for (let i = 0; i < steps; i++) {
+        elapsedRef.current += dt;
+        observer = stepDopplerObserver(observer, dt);
+        sources = stepDopplerSources({ sources, observer, dt, now: elapsedRef.current }).sources;
+      }
+      applyScientificState({ ...state, observer, sources, isRunning: false });
+    },
   });
 
   const webMcpStatus = useDopplerWebMcp({

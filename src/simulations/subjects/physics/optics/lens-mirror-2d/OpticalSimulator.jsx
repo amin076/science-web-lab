@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 // src/simulations/subjects/physics/optics/lens-mirror-2d/OpticalSimulator.jsx
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { readEmbeddedMcpParameters } from "@/platform/agent";
@@ -20,6 +21,23 @@ export default function OpticalSimulator() {
   stateRef.current=values;
   const {lensType,objDistance,focalLength,objHeight,objType,objSide}=values;
   const setField=(name)=>(value)=>setValues(previous=>({...previous,[name]:value}));
+  useLiveControls("physics.optics.lens-mirror-2d", {
+    read: () => {
+      const p = stateRef.current;
+      const result = calculateOpticalElement(p.lensType, p.focalLength, p.objDistance, p.objHeight);
+      // Legacy renderer uses a large finite drawing substitute near the focal plane.
+      const nearFocus = Math.abs(1 / result.f - 1 / result.do) < 1e-4;
+      return {
+        parameters: { ...p }, running: false, nearFocus,
+        imageDistance: nearFocus ? null : result.di,
+        magnification: nearFocus ? null : result.m,
+        imageHeight: nearFocus ? null : result.hi,
+        realImage: nearFocus ? null : result.isReal,
+      };
+    },
+    configure: patch => setValues(old => ({ ...old, ...patch })),
+    reset: () => setValues({ ...defaults }),
+  });
   const rules={
     lensType:{type:"string",enum:["convex-lens","concave-lens","concave-mirror","convex-mirror"]},
     objDistance:{type:"number",minimum:50,maximum:450},

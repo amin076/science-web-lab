@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 // src/simulations/subjects/physics/mechanics/gravity-comparison/hooks/useGravityComparison.js
 // Custom hook that manages animation timing, physics updates, selected world, pan/zoom view state, and simulation state.
 
@@ -219,6 +220,27 @@ export function useGravityComparison() {
     }));
   }, []);
 
+  const lastElapsed = useRef(0);
+  useEffect(() => { if (!isRunning) lastElapsed.current = time; }, [time, isRunning]);
+  const advanceBodies = useCallback((currentBodies, dt, nextTime) =>
+    currentBodies.map(body => {
+      if (!body.enabled || body.hasLanded || dt <= 0) return body;
+      const x = body.position.x + body.velocity.x * dt;
+      const y = body.position.y + body.velocity.y * dt - 0.5 * body.gravity * dt * dt;
+      const vy = body.velocity.y - body.gravity * dt;
+      const landing = y <= 0 && vy < 0;
+      const point = { x, y: landing ? 0 : y };
+      return {
+        ...body, position: point,
+        velocity: landing ? {x:0,y:0} : {x:body.velocity.x, y:vy},
+        hasLanded: landing,
+        impactTime: landing ? nextTime : body.impactTime,
+        impactSpeed: landing ? Math.hypot(body.velocity.x,vy) : body.impactSpeed,
+        maxHeight: Math.max(body.maxHeight || 0, point.y),
+        trail: updateTrailPoints({trail:body.trail,point,maxTrailPoints:ANIMATION_SETTINGS.maxTrailPoints}),
+      };
+    }), []);
+
   const updateFrame = useCallback(
     (timestamp) => {
       if (!lastTimestampRef.current) {
@@ -231,72 +253,14 @@ export function useGravityComparison() {
 
       lastTimestampRef.current = timestamp;
 
-      setTime((currentTime) => {
-        const nextTime = currentTime + deltaSeconds;
-
-        setBodies((currentBodies) =>
-          currentBodies.map((body) => {
-            if (!body.enabled || body.hasLanded) {
-              return body;
-            }
-
-         if (deltaSeconds <= 0) {
-  return body;
-}
-
-const nextPosition = {
-  x: body.position.x + body.velocity.x * deltaSeconds,
-  y:
-    body.position.y +
-    body.velocity.y * deltaSeconds -
-    0.5 * body.gravity * deltaSeconds * deltaSeconds,
-};
-
-const nextVelocity = {
-  x: body.velocity.x,
-  y: body.velocity.y - body.gravity * deltaSeconds,
-};
-
-const isProjectileStarting =
-  mode === SIMULATION_MODES.PROJECTILE &&
-  body.position.y <= 0 &&
-  body.velocity.y > 0;
-
-const hasLanded =
-  !isProjectileStarting && nextPosition.y <= 0 && nextVelocity.y < 0;
-
-            const safePosition = {
-              x: nextPosition.x,
-              y: hasLanded ? 0 : nextPosition.y,
-            };
-
-            const speed = Math.sqrt(
-              nextVelocity.x * nextVelocity.x + nextVelocity.y * nextVelocity.y,
-            );
-
-            return {
-              ...body,
-              position: safePosition,
-              velocity: hasLanded ? { x: 0, y: 0 } : nextVelocity,
-              hasLanded,
-              impactTime: hasLanded ? nextTime : body.impactTime,
-              impactSpeed: hasLanded ? speed : body.impactSpeed,
-              maxHeight: Math.max(body.maxHeight || 0, safePosition.y),
-              trail: updateTrailPoints({
-                trail: body.trail,
-                point: safePosition,
-                maxTrailPoints: ANIMATION_SETTINGS.maxTrailPoints,
-              }),
-            };
-          }),
-        );
-
-        return nextTime;
-      });
+      setTime(now=>now+deltaSeconds);
+      lastElapsed.current+=deltaSeconds;
+      const timeAtFrame=lastElapsed.current;
+      setBodies(current=>advanceBodies(current,deltaSeconds,timeAtFrame));
 
       animationRef.current = requestAnimationFrame(updateFrame);
     },
-    [mode],
+    [advanceBodies],
   );
 
   useEffect(() => {
@@ -332,6 +296,62 @@ const hasLanded =
       setIsRunning(false);
     }
   }, [allEnabledBodiesHaveLanded]);
+
+  useLiveControls("physics.mechanics.gravity-comparison", {
+    read: () => ({
+      running: isRunning, elapsedSeconds: time,
+      parameters: { mode, freeFallHeight: freeFallSettings.height,
+        projectileSpeed: projectileSettings.speed, projectileAngleDeg: projectileSettings.angleDeg,
+        ...viewOptions, ...viewTransform, selectedWorldId,
+        ...Object.fromEntries(bodies.map((body) => [`enable_${body.id}`, body.enabled])) },
+      bodies: enabledBodies.map(({ id, gravity, position, velocity, hasLanded, impactTime, impactSpeed, maxHeight }) =>
+        ({ id, gravity, position, velocity, hasLanded, impactTime, impactSpeed, maxHeight })),
+    }),
+    configure: (patch) => {
+      const nextMode = patch.mode ?? mode;
+      const fall = { ...freeFallSettings, height: patch.freeFallHeight ?? freeFallSettings.height };
+      const launch = { ...projectileSettings, speed: patch.projectileSpeed ?? projectileSettings.speed,
+        angleDeg: patch.projectileAngleDeg ?? projectileSettings.angleDeg };
+      const restart = ["mode", "freeFallHeight", "projectileSpeed", "projectileAngleDeg"]
+        .some((key) => key in patch) || bodies.some((body) => `enable_${body.id}` in patch);
+      if (restart) {
+        const next = createInitialBodies(nextMode, launch, fall).map((body, i) => ({
+          ...body, enabled: patch[`enable_${body.id}`] ?? bodies[i].enabled,
+        }));
+        if (!next.some((body) => body.enabled)) throw new Error("Enable at least one world");
+        setModeState(nextMode);
+        setFreeFallSettings(fall);
+        setProjectileSettings(launch);
+        lastTimestampRef.current = null;
+        setTime(0);
+        setBodies(next);
+      }
+      if ("selectedWorldId" in patch) setSelectedWorldId(patch.selectedWorldId);
+      for (const key of Object.keys(viewOptions)) {
+        if (key in patch) updateViewOption(key, patch[key]);
+      }
+      setViewTransform((current) => ({ scale: patch.scale ?? current.scale,
+        panX: patch.panX ?? current.panX, panY: patch.panY ?? current.panY }));
+    },
+    advance: seconds => {
+      let next=bodies,t=time;
+      const n=Math.ceil(seconds*120),dt=seconds/n;
+      for(let i=0;i<n;i++){
+        if(next.every(b=>!b.enabled||b.hasLanded))break;
+        t+=dt;
+        next=advanceBodies(next,dt,t);
+      }
+      setTime(t);setBodies(next);
+    },
+    play: () => {
+      if (!enabledBodies.length || allEnabledBodiesHaveLanded) {
+        throw new Error("Reset the experiment or enable a world before playing");
+      }
+      setIsRunning(true);
+    },
+    pause: () => setIsRunning(false),
+    reset: resetSimulation,
+  });
 
   return {
     embeddedMcpApp: initialMcp.embeddedMcpApp,

@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 import React, { useState, useMemo, useRef } from "react";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls, Cylinder } from "@react-three/drei";
@@ -50,6 +51,7 @@ const SimulationScene = ({
   showForces,
   isPlaying,
   resetKey,
+  motionRef,
   hudData,
   setHudData,
   shape,
@@ -61,7 +63,8 @@ const SimulationScene = ({
     shapeData,
     isPlaying,
     resetKey,
-    setHudData
+    setHudData,
+    motionRef
   );
   const blockColor =
     objDensity < fluidDensity
@@ -108,6 +111,7 @@ const SimulationScene = ({
 
 // --- MAIN PAGE ---
 export default function ArchimedesSimulation() {
+  const motionRef = useRef(null);
   const initialMcpRef = useRef(null);
 
   if (!initialMcpRef.current) {
@@ -146,6 +150,27 @@ export default function ArchimedesSimulation() {
     setIsPlaying(false);
     setResetKey((prev) => prev + 1);
   };
+
+  useLiveControls("physics.fluid-mechanics.archimedes-principle", {
+    read: () => ({
+      running: isPlaying, parameters: { objDensity, fluidDensity, shape, showForces, showMath },
+      ...hudData,
+    }),
+    configure: patch => {
+      if (patch.objDensity !== undefined) setObjDensity(patch.objDensity);
+      if (patch.fluidDensity !== undefined) setFluidDensity(patch.fluidDensity);
+      if (patch.shape !== undefined) setShape(patch.shape);
+      if (patch.showForces !== undefined) setShowForces(patch.showForces);
+      if (patch.showMath !== undefined) setShowMath(patch.showMath);
+    },
+    play: () => setIsPlaying(true),
+    pause: () => setIsPlaying(false),
+    advance: seconds => {
+      if (!motionRef.current) throw Error("Wait for the buoyancy scene to load.");
+      motionRef.current.advance(seconds);
+    },
+    reset: handleReset,
+  });
 
   return (
     <div className="w-full h-full min-h-0 min-w-0 overflow-y-auto xl:overflow-hidden bg-slate-950 text-white p-2 sm:p-3">
@@ -292,6 +317,7 @@ export default function ArchimedesSimulation() {
             isPlaying={isPlaying}
             setIsPlaying={setIsPlaying}
             resetKey={resetKey}
+            motionRef={motionRef}
             hudData={hudData}
             setHudData={setHudData}
             shape={shape}

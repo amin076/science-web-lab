@@ -73,11 +73,14 @@ export const GENERIC_SIMULATION_WIDGET_HTML = `<!doctype html>
   <script>
     const $ = (id) => document.getElementById(id);
 
+    let connectedSession = null;
     function render(data) {
       const simulation = data?.simulation || data;
       const parameters = data?.parameters || null;
       const launchQuery = data?.launchQuery || null;
       if (!simulation?.runUrl) return;
+      if (data.remoteSession?.sessionId && data.remoteSession.sessionId===connectedSession) return;
+      connectedSession=data.remoteSession?.sessionId||null;
 
       $("name").textContent = simulation.name || simulation.id || "Esbiko Science Lab";
       $("description").textContent =
@@ -89,7 +92,8 @@ export const GENERIC_SIMULATION_WIDGET_HTML = `<!doctype html>
       const url = new URL(simulation.runUrl);
       url.searchParams.set("embed", "mcp-app");
 
-      if (parameters && typeof parameters === "object") {
+      // Browser-backed sessions receive initialization exactly once via the private log.
+      if (!(data.remoteSession && simulation.execution === "browser") && parameters && typeof parameters === "object") {
         Object.entries(parameters).forEach(([key, value]) => {
           if (value !== undefined && value !== null) {
             url.searchParams.set("mcp." + key, String(value));
@@ -108,6 +112,8 @@ export const GENERIC_SIMULATION_WIDGET_HTML = `<!doctype html>
       const remote = data?.remoteSession;
       if (window.esbikoRemoteRetry) clearInterval(window.esbikoRemoteRetry);
       if (remote?.sessionId && remote?.token && /^[a-f0-9]{64}$/.test(remote.token)) {
+        $("level").textContent = simulation.execution==="browser"?"Browser model":"Server model";
+        $("status").textContent = "Connecting to your private session…";
         url.searchParams.set("remoteSessionId", remote.sessionId);
         const targetOrigin = new URL(simulation.runUrl).origin;
         const message = {type:"esbiko-control-session-v1",sessionId:remote.sessionId,token:remote.token};
@@ -129,8 +135,14 @@ export const GENERIC_SIMULATION_WIDGET_HTML = `<!doctype html>
       const frame=$("simulation-frame");
       const target=frame?.src?new URL(frame.src).origin:null;
       if (target && event.source === frame.contentWindow && event.origin===target &&
-          event.data?.type==="esbiko-control-attached-v1") {
-        clearInterval(window.esbikoRemoteRetry);
+          (event.data?.type==="esbiko-control-attached-v1"||event.data?.type==="esbiko-control-status-v1") &&
+          connectedSession && event.data.sessionId===connectedSession) {
+        const {revision,phase}=event.data;
+        if(event.data.type==="esbiko-control-attached-v1")clearInterval(window.esbikoRemoteRetry);
+        $("status").textContent = phase==="closed"?"Session unavailable. Start a new private session.":
+          phase==="reconnecting"?"Reconnecting to your private session…":
+          phase==="failed"?"The lab rejected a command. Check its parameters or reset.":
+          "Session connected"+(Number.isSafeInteger(revision)?" · revision "+revision:"");
       }
     });
   </script>

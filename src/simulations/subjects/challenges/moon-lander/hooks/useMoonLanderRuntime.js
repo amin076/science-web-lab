@@ -74,6 +74,22 @@ export default function useMoonLanderRuntime() {
     setState(engineRef.current.resume());
   }, []);
 
+  const advance = useCallback(seconds => {
+    const engine = engineRef.current;
+    if (isTerminalStatus(engine.getState().status)) throw Error("Reset the completed flight first.");
+    const step = 1 / 60;
+    engine.resume();
+    try {
+      for (let i = 0; i < Math.ceil(seconds / step); i++) {
+        const next = engine.update(Math.min(step, seconds - i * step), inputRef.current);
+        if (isTerminalStatus(next.status)) break;
+      }
+    } finally {
+      lastFrameRef.current = null;
+      setState(engine.pause());
+    }
+  }, []);
+
   const start = useCallback(() => {
     lastFrameRef.current = null;
     setState(engineRef.current.resume());
@@ -187,6 +203,7 @@ export default function useMoonLanderRuntime() {
     input,
     pause,
     resume,
+    advance,
     start,
     reset,
     togglePause,

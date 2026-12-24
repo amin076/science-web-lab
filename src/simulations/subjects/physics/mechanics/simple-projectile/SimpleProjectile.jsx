@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 import { readEmbeddedMcpParameters } from '@/platform/agent';
 import SimulationTransparentHUD from '@/components/simulation-ui/SimulationTransparentHUD';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -72,6 +73,26 @@ export default function SimpleProjectile({ title = 'Simple Projectile', simulati
       setSnapshot({ ...live.current.state }); setSamples(samplesRef.current);
     }
   }, []);
+  useLiveControls(simulationId, {
+    read: () => ({ ...live.current.state, running: live.current.running,
+      elapsedSeconds: live.current.state.time, parameters: { ...live.current.params } }),
+    configure,
+    play: () => playback({ running: true }),
+    pause: () => playback({ running: false }),
+    advance: (seconds) => {
+      // The viewport step scales wall time by speed. Here the caller supplies
+      // simulation seconds, so remove that scaling without changing the model.
+      const speed = live.current.params.speed;
+      const count = Math.ceil(seconds / (0.05 * speed));
+      for (let i = 0; i < count && !live.current.state.landed; i++) {
+        step(seconds / count / speed);
+      }
+      setSnapshot({ ...live.current.state });
+      viewport.current?.resize();
+    },
+    reset,
+  });
+
   const draw = useCallback((ctx, view) => {
     const {width:w,height:h}=view,p=live.current.params,s=live.current.state;
     const {scale,originX:ox,originY:oy}=projectileCamera(view,p);

@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 // src/simulations/subjects/astronomy/space/earth-orbit-lab/SatelliteTelescopeSimulator.jsx
 
 import React, {
@@ -149,8 +150,7 @@ export default function SatelliteTelescopeSimulator() {
   const observerRenderRef = useRef(null);
   const moonVisualRef = useRef(null);
 
-  // Initialize Moon
-  useEffect(() => {
+  const initializeMoon = useCallback(() => {
     simRef.current.moonState = makeCircularOrbitState({
       altitudeM: DISTANCE_EARTH_MOON_M - R_EARTH_M,
       inclinationDeg: 5.14,
@@ -388,6 +388,7 @@ export default function SatelliteTelescopeSimulator() {
   );
 
   const resetSim = useCallback(() => {
+    initializeMoon();
     simRef.current.t = 0;
     simRef.current.accumulator = 0;
     simRef.current.bodies = [];
@@ -397,13 +398,64 @@ export default function SatelliteTelescopeSimulator() {
     onAddPreset("ISS");
 
     setBodyList([...simRef.current.bodies]);
-  }, [onAddPreset]);
+  }, [initializeMoon, onAddPreset]);
 
   useEffect(() => {
     if (simRef.current.bodies.length === 0) {
       resetSim();
     }
   }, [resetSim]);
+
+  const stepOrbits = (sim, dt) => {
+    sim.t += dt;
+
+    sim.moonState = stepVelocityVerlet(sim.moonState, dt, MU_EARTH);
+
+    const rMoon = sim.moonState.r;
+
+    for (const b of sim.bodies) {
+      if (b.type === "fixed-point") {
+        b.state = {
+          r: [...b.fixedPositionM],
+          v: [0, 0, 0],
+        };
+
+        b.trail.length = 0;
+        continue;
+      }
+
+      if (b.parent === "moon") {
+        b.state = stepVelocityVerlet(b.state, dt, MU_MOON);
+
+        if (settings.showTrails) {
+          const relPos = toRenderUnits(b.state.r, mPerUnit);
+          const moonPos = toRenderUnits(rMoon, mPerUnit);
+
+          const worldPos = [
+            moonPos[0] + relPos[0],
+            moonPos[1] + relPos[1],
+            moonPos[2] + relPos[2],
+          ];
+
+          b.trail.push(worldPos);
+
+          if (b.trail.length > 500) {
+            b.trail.shift();
+          }
+        }
+      } else {
+        b.state = stepVelocityVerlet(b.state, dt, MU_EARTH);
+
+        if (settings.showTrails) {
+          b.trail.push(toRenderUnits(b.state.r, mPerUnit));
+
+          if (b.trail.length > 900) {
+            b.trail.shift();
+          }
+        }
+      }
+    }
+  };
 
   // Physics Loop
   function PhysicsStepper() {
@@ -430,8 +482,16 @@ export default function SatelliteTelescopeSimulator() {
         uiThrottleRef.current = now;
       }
 
-      if (!isRunning) return;
+      if (isRunning) stepClock(sim, delta);
 
+      if (moonVisualRef.current && sim.moonState) {
+        const mR = toRenderUnits(sim.moonState.r, mPerUnit);
+        const moonScale = getVisualDistanceScale("moon");
+        moonVisualRef.current.position.set(mR[0] * moonScale, mR[1] * moonScale, mR[2] * moonScale);
+      }
+    });
+
+    function stepClock(sim, delta) {
       const safeDelta = Math.min(delta, 0.05);
       sim.accumulator += safeDelta * Number(settings.timeScale);
 
@@ -440,69 +500,10 @@ export default function SatelliteTelescopeSimulator() {
 
       while (sim.accumulator >= dt && steps < 70) {
         sim.accumulator -= dt;
-        sim.t += dt;
-
-        sim.moonState = stepVelocityVerlet(sim.moonState, dt, MU_EARTH);
-
-        const rMoon = sim.moonState.r;
-
-        for (const b of sim.bodies) {
-          if (b.type === "fixed-point") {
-            b.state = {
-              r: [...b.fixedPositionM],
-              v: [0, 0, 0],
-            };
-
-            b.trail.length = 0;
-            continue;
-          }
-
-          if (b.parent === "moon") {
-            b.state = stepVelocityVerlet(b.state, dt, MU_MOON);
-
-            if (settings.showTrails) {
-              const relPos = toRenderUnits(b.state.r, mPerUnit);
-              const moonPos = toRenderUnits(rMoon, mPerUnit);
-
-              const worldPos = [
-                moonPos[0] + relPos[0],
-                moonPos[1] + relPos[1],
-                moonPos[2] + relPos[2],
-              ];
-
-              b.trail.push(worldPos);
-
-              if (b.trail.length > 500) {
-                b.trail.shift();
-              }
-            }
-          } else {
-            b.state = stepVelocityVerlet(b.state, dt, MU_EARTH);
-
-            if (settings.showTrails) {
-              b.trail.push(toRenderUnits(b.state.r, mPerUnit));
-
-              if (b.trail.length > 900) {
-                b.trail.shift();
-              }
-            }
-          }
-        }
-
+        stepOrbits(sim, dt);
         steps++;
       }
-
-      if (moonVisualRef.current && sim.moonState) {
-        const mR = toRenderUnits(sim.moonState.r, mPerUnit);
-        const moonScale = getVisualDistanceScale("moon");
-
-        moonVisualRef.current.position.set(
-          mR[0] * moonScale,
-          mR[1] * moonScale,
-          mR[2] * moonScale,
-        );
-      }
-    });
+    }
 
     return null;
   }
@@ -580,6 +581,52 @@ export default function SatelliteTelescopeSimulator() {
     }
     return result;
   };
+
+  // Targets use stable names instead of per-mount randomly generated IDs.
+  const targets = { ISS: "ISS", CSS: "Tiangong", HST: "Hubble", JWST: "James Webb",
+    Gateway: "Lunar Gateway", GPS: "GPS" };
+  useLiveControls("astronomy.space.earth-orbit-lab", {
+    read: () => {
+      const { t, bodies, moonState } = simRef.current;
+      const focused = bodies.find(body => body.id === focusedBodyId);
+      const focusTarget = focused
+        ? Object.keys(targets).find(key => targets[key] === focused.name) ?? focused.name
+        : focusedBodyId || "earth";
+      return {
+        running: isRunning, elapsedSeconds: t, parameters: { ...settings, simMode, focusTarget },
+        moonPositionM: moonState?.r,
+        bodies: bodies.slice(0, 16).map(body => ({
+          name: body.name, parent: body.parent, positionM: body.state.r, velocityMps: body.state.v,
+        })),
+        bodyCount: bodies.length,
+      };
+    },
+    configure: ({ simMode: mode, focusTarget, ...options }) => {
+      if (focusTarget === "earth") setFocusedBodyId(null);
+      else if (focusTarget === "moon") {
+        if (options.showMoon === false) throw Error("Moon must be visible to focus.");
+        options.showMoon = true;
+        setFocusedBodyId("moon");
+      } else if (focusTarget !== undefined) {
+        if (!Object.hasOwn(targets, focusTarget)) throw Error("Unknown orbit target.");
+        const lookup = () => simRef.current.bodies.find(body => body.name === targets[focusTarget]);
+        if (!lookup()) onAddPreset(focusTarget);
+        setFocusedBodyId(lookup().id);
+      }
+      if (mode !== undefined) setSimMode(mode);
+      if (Object.keys(options).length) setSettings(prev => ({ ...prev, ...options }));
+    },
+    advance: seconds => {
+      const dt = Number(settings.dt);
+      for (let i = 0; i < Math.ceil(seconds / dt); i++) {
+        stepOrbits(simRef.current, Math.min(dt, seconds - i * dt));
+      }
+      setUiT(simRef.current.t);
+    },
+    play: () => setIsRunning(true),
+    pause: () => setIsRunning(false),
+    reset: () => { setIsRunning(false); resetSim(); },
+  });
 
   const orbitWebMcpStatus = useOrbitLabWebMcp({
     enabled: !initialMcp.embeddedMcpApp,

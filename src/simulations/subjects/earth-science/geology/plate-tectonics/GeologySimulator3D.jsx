@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 import { readEmbeddedMcpParameters } from "@/platform/agent";
 import { createSafeToolExecutor, registerWebMcpTools, getDocumentModelContext } from "@/webmcp/registerWebMcpTools.js";
 import React, { useState, Suspense, useEffect, useRef, useMemo } from "react";
@@ -40,6 +41,15 @@ export default function GeologySimulator3D() {
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
+
+  useLiveControls("earth-science.geology.plate-tectonics", {
+    read: () => ({ running: false, parameters: { ...settings, scaleMode } }),
+    configure: ({ scaleMode: scale, ...visual }) => {
+      if (scale !== undefined) setScaleMode(scale);
+      if (Object.keys(visual).length) setSettings(prev => ({ ...prev, ...visual }));
+    },
+    reset: () => { setSettings({ ...defaults }); setScaleMode("scientific"); },
+  });
 
   const handlers=useRef({});
   handlers.current={setSettings,setScaleMode};

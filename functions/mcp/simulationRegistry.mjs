@@ -18,7 +18,7 @@ const HTML_STANDARD_REFERENCE=Object.freeze({
  domain:"physics",topic:"mechanics",route:"/examples/html-simulation/index.html",
  runUrl:BASE_URL+"/examples/html-simulation/index.html",
  integrationLevel:"adapted",tools:["open_science_simulation","get_simulation_control_schema","create_simulation_session",...SESSION_OPERATION_TOOLS,"read_simulation_session","close_simulation_session"],
- sessionMode:"model",stateSync:true,video:true,exportable:true,adapterVersion:"esbiko-html-control.v1",actions:["open","configure","readState","play","pause","reset","record","export"],parameterSchema:HTML_REFERENCE_DESCRIPTOR.schema,
+ execution:"server",sessionMode:"model",stateSync:true,video:true,exportable:true,adapterVersion:"esbiko-html-control.v1",actions:["open","configure","readState","play","pause","reset","record","export"],parameterSchema:HTML_REFERENCE_DESCRIPTOR.schema,
  stateSchema:{type:"object",properties:{
   position:{type:"array",items:{type:"number"},minItems:3,maxItems:3},
   velocity:{type:"array",items:{type:"number"},minItems:3,maxItems:3},
@@ -62,7 +62,8 @@ export function validateSimulationParameters(id, parameters = null) {
     throw error;
   }
 
-  const schema = listSimulationControlAdapters().find(a=>a.id===id)?.schema || manifest.parameterSchema || {};
+  const active = listSimulationControlAdapters().find(a=>a.id===id);
+  const schema = (active?.execution==="browser" ? manifest.parameterSchema : active?.schema) || manifest.parameterSchema || {};
   const properties = schema.properties || {};
   const required = new Set(schema.required || []);
 
@@ -147,13 +148,15 @@ export function getSimulationProfile(id) {
     integrationLevel: manifest ? "adapted" : "universal",
     tools: sessionAdapter ? [...new Set(["open_science_simulation","create_simulation_session","close_simulation_session",
       ...publicControlDescriptor(sessionAdapter).tools])] : ["open_science_simulation"],
-    sessionMode: !sessionAdapter?"launch":sessionAdapter.commands.includes("configure")?"model":"camera",
+    sessionMode: sessionAdapter?.execution==="browser"?"browser-model":!sessionAdapter?"launch":sessionAdapter.commands.includes("configure")?"model":"camera",
+    execution:sessionAdapter?.execution??"server",
     sessionVersion:sessionAdapter?.adapterVersion??null,
     stateSync: Boolean(sessionAdapter),
     video: manifest?.video === true,
     exportable: manifest?.exportable === true,
     adapterVersion: manifest?.adapterVersion || null,
-    actions: manifest?.actions || ["open"],
+    actions: sessionAdapter?.execution==="browser"?["open",...sessionAdapter.commands]:manifest?.actions || ["open"],
+    ...(sessionAdapter?.execution==="browser"?{launchParameterSchema:manifest?.parameterSchema}:{}),
     parameterSchema: sessionAdapter?.schema || manifest?.parameterSchema || null,
     stateSchema: manifest?.stateSchema || null,
     capabilityContract: simulation.capabilityContract || null,

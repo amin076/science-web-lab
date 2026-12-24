@@ -24,7 +24,7 @@ async function call(name,args={}){
 const simulationId="physics.electricity.coulomb-law-3d";
 const catalog=await call("list_science_simulations");
 assert.equal(catalog.count,40);
-assert.equal(catalog.persistentControlCount,18);
+assert.equal(catalog.persistentControlCount,40);
 const schema=await call("get_simulation_control_schema",{simulationId});
 assert(schema.capabilities.tools.includes("configure_simulation_session"));
 assert(!schema.capabilities.tools.includes("advance_simulation_session"));

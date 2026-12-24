@@ -1,3 +1,4 @@
+import { useLiveControls } from "@/platform/control/useLiveControls.js";
 import React, { useRef, useState, useEffect } from "react";
 import { createSafeToolExecutor, registerWebMcpTools, getDocumentModelContext } from "@/webmcp/registerWebMcpTools.js";
 import { readEmbeddedMcpParameters } from "@/platform/agent";
@@ -25,7 +26,7 @@ export default function CircuitSimulatorPage() {
     if(initialAppliedRef.current)return;
     initialAppliedRef.current=true;
     const initial=initialMcpRef.current;
-    if(!initial.providedKeys.includes("componentType"))return;
+    if(new URLSearchParams(window.location.search).has("remoteSessionId") || !initial.providedKeys.includes("componentType"))return;
     const rect=canvasRef.current?.getBoundingClientRect();
     const width=rect?.width||800,height=rect?.height||600;
     const type=initial.values.componentType;
@@ -50,9 +51,93 @@ export default function CircuitSimulatorPage() {
   const { onPointerDown, onPointerMove, onPointerUp, isTerminalConnected } =
     useCircuitInteraction({ state, dispatch, canvasRef });
 
-  const { reset } = useSimulationLoop({ state, dispatch });
+  const { reset, advance, elapsed } = useSimulationLoop({ state, dispatch });
 
   useCircuitRenderer({ state, canvasRef, isTerminalConnected });
+
+  useLiveControls("physics.electricity.circuits", {
+    read: () => {
+      const { components, connections, selectedId, results, isSimulating } = state;
+      const indices = new Map(components.map((part, i) => [part.id, i]));
+      const partIndex = indices.get(selectedId);
+      const part = components[partIndex];
+      const rect = canvasRef.current?.getBoundingClientRect();
+      return {
+        running: isSimulating, elapsedSeconds: elapsed.current, hasGround,
+        canvas: { width: rect?.width, height: rect?.height },
+        parameters: part ? { partIndex, componentType: part.type, x: part.x, y: part.y,
+          rotation: part.rotation, ...part.props } : { componentType: null },
+        components: components.map(({ type, x, y, rotation, props }, i) => ({ partIndex: i, type, x, y, rotation, props })),
+        connections: connections.map((w, wireIndex) => ({
+          wireIndex, partIndex: indices.get(w.fromComponent), toIndex: indices.get(w.toComponent),
+          fromTerminal: w.fromTerminal, toTerminal: w.toTerminal,
+        })),
+        results: results && { isComplete: results.isComplete,
+          components: components.map((p, i) => ({ partIndex: i, ...results.components?.[p.id] })) },
+      };
+    },
+    configure: (patch) => {
+      const { operation = "add", componentType, x, y, rotation, partIndex, toIndex, wireIndex,
+        fromTerminal, toTerminal, ...props } = patch;
+      const { components, connections } = state;
+      if ((operation==="add"&&components.length>=24)||(operation==="connect"&&connections.length>=48))
+        throw Error("Session circuit size limit");
+      const part = components[partIndex];
+      if (operation !== "add" && operation !== "disconnect" && !part) throw Error("Unknown part");
+      if (operation === "select") {
+        dispatch({ type: "SELECT", id: part.id });
+        return;
+      }
+      if (operation === "disconnect") {
+        const wire = connections[wireIndex];
+        if (!wire) throw Error("Unknown wire");
+        dispatch({ type: "DELETE_CONNECTION", id: wire.id });
+      } else if (operation === "remove") {
+        dispatch({ type: "DELETE_COMPONENT", id: part.id });
+      } else if (operation === "connect") {
+        const other = components[toIndex];
+        if (!other || other.id === part.id) throw Error("Invalid connection");
+        const fromComponent = part.id, toComponent = other.id;
+        const duplicate = connections.some((w) =>
+          (w.fromComponent === fromComponent && w.toComponent === toComponent &&
+            w.fromTerminal === fromTerminal && w.toTerminal === toTerminal) ||
+          (w.fromComponent === toComponent && w.toComponent === fromComponent &&
+            w.fromTerminal === toTerminal && w.toTerminal === fromTerminal));
+        if (duplicate) throw Error("Wire already exists");
+        dispatch({ type: "ADD_CONNECTION", connection: {
+          id: generateId(), fromComponent, toComponent, fromTerminal, toTerminal,
+        } });
+      } else {
+        const type = operation === "add" ? componentType : part.type;
+        if (!Object.hasOwn(DEFAULT_VALUES, type) ||
+            Object.keys(props).some((key) => !Object.hasOwn(DEFAULT_VALUES[type], key) || key === "unit")) {
+          throw Error("Unsupported component property");
+        }
+        const rect = canvasRef.current?.getBoundingClientRect();
+        if (!rect?.width || !rect.height || x > rect.width || y > rect.height) throw Error("Invalid canvas coordinates");
+        const id = part?.id ?? generateId();
+        const position = operation === "add" ? freePosition(components, rect.width, rect.height, x, y)
+          : { x: x ?? part.x, y: y ?? part.y };
+        if (!position) throw Error("No free position");
+        if (operation === "add") dispatch({ type: "ADD_COMPONENT", compType: type, id, ...position });
+        dispatch({ type: "UPDATE_COMPONENT", id, patch: {
+          ...position, rotation: rotation ?? part?.rotation ?? 0, props,
+        } });
+        dispatch({ type: "SELECT", id });
+      }
+      reset(); // Readings from the previous topology are no longer valid.
+    },
+    advance: seconds => {
+      if (!hasGround) throw Error("Ground required");
+      advance(seconds);
+    },
+    play: () => {
+      if (!hasGround) throw Error("Ground required");
+      dispatch({ type: "SET_SIMULATING", value: true });
+    },
+    pause: () => dispatch({ type: "SET_SIMULATING", value: false }),
+    reset,
+  });
 
   const latestRef=useRef(state);
   latestRef.current=state;
