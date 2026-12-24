@@ -1,3 +1,4 @@
+import {setupLab} from "./notebook.js";
 import {HTML_REFERENCE_ID,HTML_REFERENCE_DEFAULTS,HTML_REFERENCE_SCHEMA,createHtmlReferenceProjectile} from "../../src/esbiko-physics/mechanics/htmlReferenceProjectile.js";
 import { createHtmlSimulationRuntime } from "../../src/platform/html-simulation/createHtmlSimulationRuntime.js";
 
@@ -194,3 +195,5 @@ async function acceptRemote(event){
 window.addEventListener("message",acceptRemote);
 
 window.addEventListener("pagehide",()=>{clearInterval(recorderPoll);if(remoteTimer)clearInterval(remoteTimer);window.removeEventListener("message",acceptRemote);runtime.dispose();},{once:true});
+
+setupLab(HTML_REFERENCE_ID,runtime);

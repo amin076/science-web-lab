@@ -90,7 +90,7 @@ const CoulombsLawCanvas = ({
           ctx.stroke();
         };
 
-        const count = 16 + Math.abs(q1) * 2;
+        const count = q1 === 0 ? 0 : 16 + Math.abs(q1) * 2;
         const offset = 25;
         for (let i = 0; i < count; i++) {
           const angle = (i / count) * Math.PI * 2;
@@ -98,7 +98,7 @@ const CoulombsLawCanvas = ({
           const sy = s1y + Math.sin(angle) * offset;
           traceLine(sx, sy, q1 > 0 ? 1 : -1);
         }
-        const count2 = 16 + Math.abs(q2) * 2;
+        const count2 = q2 === 0 ? 0 : 16 + Math.abs(q2) * 2;
         for (let i = 0; i < count2; i++) {
           const angle = (i / count2) * Math.PI * 2;
           const sx = s2x + Math.cos(angle) * offset;
@@ -211,11 +211,11 @@ const CoulombsLawCanvas = ({
         ctx.beginPath();
         ctx.arc(x, y, 30, 0, Math.PI * 2);
         ctx.fillStyle =
-          q >= 0
+          q === 0 ? "#475569" : q > 0
             ? `rgba(255, 100, 100, ${0.3 + Math.abs(q) * 0.07})`
             : `rgba(100, 100, 255, ${0.3 + Math.abs(q) * 0.07})`;
         ctx.fill();
-        ctx.strokeStyle = q >= 0 ? "#ff6464" : "#6464ff";
+        ctx.strokeStyle = q === 0 ? "#94a3b8" : q > 0 ? "#ff6464" : "#6464ff";
         ctx.lineWidth = 3;
         ctx.stroke();
         ctx.fillStyle = "white";
@@ -227,9 +227,9 @@ const CoulombsLawCanvas = ({
       drawSphere(s1x, s1y, q1);
       drawSphere(s2x, s2y, q2);
 
-      if (force) {
+      if (force?.valid && force.newtons > 0) {
         const angle = Math.atan2(s2y - s1y, s2x - s1x);
-        const vectorLen = Math.min(force.magnitude * 20, 100);
+        const vectorLen = Math.min(45 + 20 * Math.log1p(force.magnitude), 100);
         const isRepulsive = force.direction === "repulsive";
         const f1Angle = isRepulsive ? angle + Math.PI : angle;
         drawArrow(

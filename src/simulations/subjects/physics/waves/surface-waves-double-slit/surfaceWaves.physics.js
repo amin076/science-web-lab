@@ -5,6 +5,7 @@ export function createWaveState(w, h) {
     w,
     h,
     t: 0,
+    remainder: 0,
     u: new Float32Array(w * h),
     uPrev: new Float32Array(w * h),
     uNext: new Float32Array(w * h),
@@ -18,6 +19,7 @@ export function clearWave(state) {
   state.uPrev.fill(0);
   state.uNext.fill(0);
   state.t = 0;
+  state.remainder = 0;
 }
 
 export function buildDampingMap(state) {
@@ -39,18 +41,30 @@ export function buildDampingMap(state) {
   }
 }
 
+// v1 settings are offsets from the centre row and radii in cells. Both
+// endpoints belong to an opening. Keep a wall cell between the apertures
+// and two wall rows at each boundary, including on even-sized grids.
+export function slitGeometry(h, slitSeparation = 26, slitSize = 10) {
+  const centre = Math.floor(h / 2);
+  const limit = Math.min(centre - 2, h - 3 - centre);
+  if (limit < 3 || ![h, slitSeparation, slitSize].every(Number.isFinite))
+    throw new RangeError("Invalid double-slit grid");
+  const offset = clamp(Math.floor(slitSeparation), 2, limit - 1);
+  const maxRadius = Math.min(offset - 1, limit - offset);
+  const radius = clamp(Math.floor(slitSize), 1, maxRadius);
+  return { offset, radius, maxRadius,
+    separationCells: 2 * offset, widthCells: 2 * radius + 1,
+    adjusted: offset !== slitSeparation || radius !== slitSize };
+}
+
 export function buildDoubleSlitObstacle(obstacles, w, h, opts) {
   obstacles.fill(0);
   if (!opts.enabled) return;
 
-  const wallX = clamp(Math.floor(opts.wallX ?? Math.floor(w / 2)), 5, w - 5);
   const thickness = clamp(Math.floor(opts.thickness ?? 2), 1, 10);
-  const slitSize = clamp(Math.floor(opts.slitSize ?? 10), 1, Math.floor(h / 3));
-  const slitSeparation = clamp(
-    Math.floor(opts.slitSeparation ?? 26),
-    2,
-    Math.floor(h / 2)
-  );
+  const wallX = clamp(Math.floor(opts.wallX ?? w / 2), 5, w - thickness - 1);
+  const { offset: slitSeparation, radius: slitSize } =
+    slitGeometry(h, opts.slitSeparation, opts.slitSize);
   const cy = Math.floor(h / 2);
 
   for (let y = 0; y < h; y++) {
@@ -107,7 +121,7 @@ export function injectPulse(state, x, y, amp = 1, radius = 8) {
   }
 }
 
-function applyContinuousSource(state, params, dt) {
+function applyContinuousSource(state, params) {
   const { w, h, u, t, obstacles } = state;
   if (params.sourceMode !== "continuous") return;
 
@@ -143,18 +157,31 @@ function applyContinuousSource(state, params, dt) {
   }
 }
 
-export function stepWave(state, params, dt) {
+// One grid cell is the spatial unit. At the UI maximum of 20 cells/s
+// the Courant number is 1/3. Do not silently reduce the wave speed on a
+// slow display, or change per-step loss when the display rate changes.
+export const WAVE_STEP = 1 / 60;
+export function stepWave(state, params, seconds) {
+  const speed = params.waveSpeed ?? 10;
+  if (!Number.isFinite(seconds) || seconds < 0 || seconds > 2 ||
+      !Number.isFinite(speed) || speed <= 0 || speed * WAVE_STEP > 0.6)
+    throw new RangeError("Invalid wave speed or time step");
+  const elapsed = state.remainder + seconds;
+  const count = Math.floor(elapsed / WAVE_STEP + 1e-10);
+  state.remainder = Math.max(0, elapsed - count * WAVE_STEP);
+  for (let i = 0; i < count; i++) integrateWave(state, params, speed);
+  return count;
+}
+
+function integrateWave(state, params, speed) {
   const { w, h, u, uPrev, uNext, obstacles, dampingMap } = state;
 
-  const dx = 1;
-  // Courant stability check
-  const c = Math.min(params.waveSpeed ?? 10, (0.6 * dx) / dt);
-  const r = (c * dt) / dx;
+  const r = speed * WAVE_STEP;
   const r2 = r * r;
 
   const baseDamp = clamp(params.damping ?? 0.05, 0, 1) * 0.1;
 
-  applyContinuousSource(state, params, dt);
+  applyContinuousSource(state, params);
 
   // --- MAIN LOOP ---
   // Using 9-Point Stencil for Isotropic (Circular) Propagation
@@ -187,7 +214,7 @@ export function stepWave(state, params, dt) {
 
       // 3. Isotropic Laplacian Approximation
       // 0.5 weight to cross, 0.25 weight to diagonals, -3 center
-      // This magic ratio balances the propagation speed in all directions.
+      // Equal response for x and y. Grid dispersion is still present.
       const lap = 0.5 * valCross + 0.25 * valDiag - 3.0 * uC;
 
       // Wave Equation
@@ -198,5 +225,5 @@ export function stepWave(state, params, dt) {
   // Swap
   state.uPrev.set(state.u);
   state.u.set(state.uNext);
-  state.t += dt;
+  state.t += WAVE_STEP;
 }

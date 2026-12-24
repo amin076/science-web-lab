@@ -1,4 +1,4 @@
-import { useGLTF } from "@react-three/drei";
+import { useLocalGLTF as useGLTF } from "@/platform/rendering/useLocalGLTF.js";
 import { useMemo } from "react";
 import * as THREE from "three";
 import { terrainHeight } from "./terrainSurface";

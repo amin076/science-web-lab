@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
-import { Box, Environment } from "@react-three/drei";
+import { Box } from "@react-three/drei";
+import StudioLighting from "@/platform/rendering/StudioLighting.jsx";
 import * as THREE from "three";
 import { TANK_FLOOR_Y } from "./constants";
 
@@ -34,7 +35,7 @@ export default function AppEnvironment() {
   return (
     <>
       {/* HDRI reflections for glass/water (looks realistic) */}
-      <Environment preset="city" blur={0.7} background={false} />
+      <StudioLighting />
 
       {/* Lights */}
       <directionalLight

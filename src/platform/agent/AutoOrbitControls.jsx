@@ -1,4 +1,5 @@
-import React, { forwardRef, useEffect, useRef } from "react";
+import { registerLocalCamera } from "./localCameraViews.js";
+import React, { forwardRef, useEffect, useLayoutEffect, useRef } from "react";
 import { OrbitControls as DreiOrbitControls } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { createThreeOrbitCameraAdapter } from "./threeOrbitCameraAdapter.js";
@@ -9,6 +10,12 @@ const DEFAULT_CAMERA = Object.freeze({x:0,y:0,zoom:1,yawDegrees:0,pitchDegrees:0
 function RemoteOrbitBridge({ controlsRef }) {
   const camera = useThree(state => state.camera);
   const adapterRef = useRef(null);
+  const local = useRef(null);
+  useLayoutEffect(() => () => {
+    local.current?.detach();
+    local.current = null;
+    adapterRef.current = null;
+  }, [camera]);
   const applied = useRef({...DEFAULT_CAMERA});
   const latest = useRef(null);
   const tween = useRef(null);
@@ -28,8 +35,17 @@ function RemoteOrbitBridge({ controlsRef }) {
     adapterRef.current = null;
     return () => { adapterRef.current = null; };
   }, [camera]);
-  useFrame((_, delta) => {
+  useFrame(({ gl, invalidate }, delta) => {
     const controls = controlsRef.current;
+    if (local.current?.controls !== controls) {
+      local.current?.detach();
+      adapterRef.current = null;
+      local.current = { controls, detach: registerLocalCamera({
+        camera, controls, invalidate,
+        live: () => controls === controlsRef.current && gl.domElement.isConnected && !gl.getContext().isContextLost(),
+        busy: () => Boolean(tween.current && tween.current.elapsed < tween.current.duration),
+      }) };
+    }
     if (!controls || !latest.current) return;
     if (!adapterRef.current) adapterRef.current = createThreeOrbitCameraAdapter({camera,controls});
     const snapshot = latest.current;

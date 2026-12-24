@@ -377,8 +377,13 @@ const SeesawControlPanel = ({
                 adjust the fulcrum height in 'Dimensions'.
               </p>
               <p>
-                <strong className="text-gray-200">Balance:</strong> The arms
-                will now stop correctly when they hit the floor.
+                The uniform plank acts at its centre. Loads act at points on
+                the plank axis. Positive angles and torques turn the left
+                side down. The pivot stops at the floor or at 90°.
+              </p>
+              <p>
+                Damping scales from 0 to 10 N·m·s/rad. Pivot friction scales
+                from 0 to 50 N·m. Impacts retain 20% of the angular speed.
               </p>
             </GlassCard>
           )}

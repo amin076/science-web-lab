@@ -137,8 +137,7 @@ const KeplerCanvas = ({ physicsRef, renderTrigger }) => {
         engine.sweeps.forEach((wedge) => {
           ctx.beginPath();
           ctx.moveTo(0, 0);
-          ctx.lineTo(wedge.p1.x, wedge.p1.y);
-          ctx.lineTo(wedge.p2.x, wedge.p2.y);
+          for (const point of wedge.points) ctx.lineTo(point.x, point.y);
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
@@ -179,7 +178,7 @@ const KeplerCanvas = ({ physicsRef, renderTrigger }) => {
       ctx.shadowBlur = 0;
 
       // 7. Draw Planet
-      if (!engine.crashed) {
+      if (engine.status !== "CRASHED") {
         ctx.fillStyle = COLORS.planet;
         ctx.beginPath();
         ctx.arc(x, y, 8 / scale, 0, Math.PI * 2); // Scale radius to keep it visible but proportional-ish

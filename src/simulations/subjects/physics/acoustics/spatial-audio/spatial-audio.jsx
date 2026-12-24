@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { readEmbeddedMcpParameters } from "@/platform/agent";
 import { createSafeToolExecutor, registerWebMcpTools, getDocumentModelContext } from "@/webmcp/registerWebMcpTools.js";
+import "./p5RuntimeSlot.js";
 import Sketch from "react-p5";
 import { motion } from "framer-motion";
 import { Headphones, Move, Play, Pause, Volume2, Info } from "lucide-react";

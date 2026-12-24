@@ -1,45 +1,31 @@
-# gyroscope motion
+# Gyroscope motion
 
-**Registry Key:** `physics.mechanics.gyroscope`  
-**Folder:** `src/simulations/subjects/physics/mechanics/gyroscope/`  
+**Registry key** `physics.mechanics.gyroscope`
 
+## Model and limits
 
----
+The vertical axis is +Y. The shaft starts along +X and tilts upward about +Z.
+Its azimuth advances about +Y. A 0.2 kg point load lies 0.4 m from the pivot
+on this shaft. A uniform disk is centred on the pivot. All lengths are in
+metres, angles in the control panel are in degrees and angular rates in rad/s.
 
-## What is this?
-This simulation is generated from the Science Web Lab **simulation template**.
+`physics.js` uses steady fast-spin precession at fixed elevation θ. In this
+approximation the spin dominates the angular momentum, with I = MR²/2 and
+L ≈ Iω. The torque magnitude is mgℓ cos θ. Changing the azimuth at rate Ω
+gives |dL/dt| = ΩL cos θ, hence Ω ≈ mgℓ/L for a nonvertical axis.
+See [UCSD mechanics, lecture 23, p. 4](https://courses.physics.ucsd.edu/2007/Fall/physics2aa/documents/Lecture23-2A.pdf#page=4).
 
-- Left: Canvas stage
-- Right: Unified control panel (top fixed + scroll body)
-- Includes: Controls + HUD + Charts (Recharts)
-- Safe defaults: dt clamp, capped chart buffers, cleanup on unmount
+This does not integrate the full rigid body equations. Nutation, gimbal
+and load inertia, bearing losses and corrections to the spin from azimuthal
+motion are omitted. Energy readouts refer to disk spin and load elevation
+relative to the pivot. The arrows show direction only. Parameter changes
+are prescribed externally, so conservation across edits is not expected.
 
----
-
-## Files
-- `index.jsx` → entry (default export)
-- `GyroscopeSimulation.jsx` → main simulation
-- `Controls.jsx` → right-panel controls
-- `HUD.jsx` → computed values
-- `Charts.jsx` → time-series charts
-- `schema.js` → param defaults + control schema
-- `constants.js` → shared constants/helpers
-- `useSimLoop.js` → RAF loop hook
-- `spec.md` → requirements/spec (fill it before implementing)
-
----
-
-## Next steps
-1. Open `spec.md` and fill sections 1–8.
-2. Implement real physics in `step(dt)` and real drawing in `draw()`.
-3. Keep chart buffers capped and avoid state updates every frame.
-
----
-
-## Notes
-Use `SimulationShell` and do NOT modify routing.
-
-
+The UI flags Ω/ω > 0.1 and suppresses precession when Ω/ω ≥ 1, spin is zero
+or the axis is vertical. These thresholds are illustrative display guards,
+not error bounds. An unavailable rate is represented by `null`. The view
+freezes azimuth in that case. Pausing preserves the current orientations.
+Reset clears the trajectory, chart samples and clock, keeping current inputs.
 
 ## Agent-ready / MCP integration
 

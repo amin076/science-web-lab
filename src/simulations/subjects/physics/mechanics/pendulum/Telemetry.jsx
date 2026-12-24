@@ -57,8 +57,8 @@ const Telemetry = forwardRef((props, ref) => {
         refs.omega.current.innerText = `${omega.toFixed(2)} rad/s`;
       if (refs.alpha.current)
         refs.alpha.current.innerText = `${alpha.toFixed(2)} rad/s²`;
-      if (refs.posX.current) refs.posX.current.innerText = `${posX.toFixed(0)}`;
-      if (refs.posY.current) refs.posY.current.innerText = `${posY.toFixed(0)}`;
+      if (refs.posX.current) refs.posX.current.innerText = `${posX.toFixed(3)} m`;
+      if (refs.posY.current) refs.posY.current.innerText = `${posY.toFixed(3)} m`;
       if (refs.speed.current)
         refs.speed.current.innerText = `${speed.toFixed(2)} m/s`;
     },
@@ -102,37 +102,37 @@ const Telemetry = forwardRef((props, ref) => {
         <div className="flex justify-between">
           <span>Angle θ</span>{" "}
           <span ref={refs.angle} className="text-white">
-            0°
+            —
           </span>
         </div>
         <div className="flex justify-between">
           <span>Pos X</span>{" "}
           <span ref={refs.posX} className="text-white">
-            5
+            —
           </span>
         </div>
         <div className="flex justify-between">
           <span>Omega ω</span>{" "}
           <span ref={refs.omega} className="text-white">
-            1.47 rad/s
+            —
           </span>
         </div>
         <div className="flex justify-between">
           <span>Pos Y</span>{" "}
           <span ref={refs.posY} className="text-white">
-            320
+            —
           </span>
         </div>
         <div className="flex justify-between">
           <span>Alpha α</span>{" "}
-          <span ref={refs.alpha} className="text-white">
-            0.05 rad/s²
+          <span ref={refs.alpha} data-testid="pendulum-alpha" className="text-white">
+            —
           </span>
         </div>
         <div className="flex justify-between">
           <span>Speed</span>{" "}
           <span ref={refs.speed} className="text-cyan-300">
-            2.95 m/s
+            —
           </span>
         </div>
       </div>

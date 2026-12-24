@@ -6,7 +6,8 @@ import SharedRotationAxis from "../labels/SharedRotationAxis";
 import React, { useRef } from "react";
 import { useFrame, useLoader } from "@react-three/fiber";
 import { TextureLoader } from "three";
-import { Line, Text } from "@react-three/drei";
+import { Line } from "@react-three/drei";
+import Text from "@/platform/rendering/LocalLabel.jsx";
 import SunRotationAxis from "../labels/SunRotationAxis.jsx";
 
 export default function Sun({
@@ -23,7 +24,9 @@ export default function Sun({
 
   useFrame(({ clock }) => {
     if (meshRef.current) {
-      const currentTime = session?.v2?session.current.phaseSeconds+session.epochDays:clock.getElapsedTime() * speed;
+      const currentTime = session
+        ? (session.v2 ? session.current.phaseSeconds + session.epochDays : -session.current.phaseSeconds)
+        : clock.getElapsedTime() * speed;
       const rotationProgress = (currentTime / rotationPeriod) * Math.PI * 2;
       meshRef.current.rotation.y = rotationProgress;
     }

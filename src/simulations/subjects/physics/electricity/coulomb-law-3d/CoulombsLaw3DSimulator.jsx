@@ -5,7 +5,6 @@ import { createSafeToolExecutor, registerWebMcpTools, getDocumentModelContext } 
 import ThreeDCanvas from "@/components/shared/ThreeDCanvas";
 import {
   Sphere,
-  Text,
   Line,
   GizmoHelper,
   GizmoViewport,
@@ -13,6 +12,36 @@ import {
 import * as THREE from "three";
 import CoulombsLawControls from "./components/CoulombsLawControls";
 import { useElectromagnetism } from "./hooks/useElectromagnetism";
+
+// A local canvas-backed sprite keeps the entire scene usable when an
+// embedded browser disallows external font downloads. It stays in WebGL
+// for canvas capture and faces the viewer during camera rotation.
+function ChargeLabel({ value, offset }) {
+  const texture = useMemo(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 384;
+    canvas.height = 96;
+    const ctx = canvas.getContext("2d");
+    ctx.font = "bold 58px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = "#070d1e";
+    ctx.fillStyle = "white";
+    const text = Number(value.toPrecision(5)) + " µC";
+    ctx.strokeText(text, 192, 48, 366);
+    ctx.fillText(text, 192, 48, 366);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return map;
+  }, [value]);
+  useEffect(() => () => texture.dispose(), [texture]);
+  return (
+    <sprite position={[0, offset, 0]} scale={[2.8, 0.7, 1]}>
+      <spriteMaterial map={texture} transparent depthWrite={false} toneMapped={false} />
+    </sprite>
+  );
+}
 
 // --- COMPONENT: 3D ELECTRIC FIELD (Arrows on Grid) ---
 const ElectricField3D = ({ q1, q2, pos1, pos2 }) => {
@@ -160,7 +189,7 @@ const FluxLines3D = ({ q1, q2, pos1, pos2 }) => {
         const start = new THREE.Vector3(x, y, z)
           .multiplyScalar(sphereRad * 1.1)
           .add(new THREE.Vector3(pos1.x, pos1.y, pos1.z));
-        computedLines.push(generateLine(start, q1 > 0 ? 1 : -1));
+        if (q1 !== 0) computedLines.push(generateLine(start, q1 > 0 ? 1 : -1));
       }
     }
     // Seeds around Q2
@@ -174,11 +203,11 @@ const FluxLines3D = ({ q1, q2, pos1, pos2 }) => {
         const start = new THREE.Vector3(x, y, z)
           .multiplyScalar(sphereRad * 1.1)
           .add(new THREE.Vector3(pos2.x, pos2.y, pos2.z));
-        computedLines.push(generateLine(start, q2 > 0 ? 1 : -1));
+        if (q2 !== 0) computedLines.push(generateLine(start, q2 > 0 ? 1 : -1));
       }
     }
 
-    return computedLines;
+    return computedLines.filter(points => points.length > 1);
   }, [q1, q2, pos1, pos2]);
 
   return (
@@ -333,14 +362,15 @@ const CoulombsLaw3DSimulator = () => {
     const tools = [
       {
         name: "esbiko_coulomb3d_get_state",
-        description: "Read live 3D charge positions, Coulomb force and visualization settings.",
+        description: "Read charge positions and force.newtons (N). force.magnitude is in mN. No finite result at coincidence.",
         inputSchema: empty,
         annotations: { readOnlyHint: true },
         execute: createSafeToolExecutor("coulomb3d_get_state", async () => {
           const s = liveRef.current;
           return { simulationId: "physics.electricity.coulomb-law-3d", running: s.isSimulating,
             q1: s.q1, q2: s.q2, pos1: s.pos1, pos2: s.pos2, k: s.k,
-            showField: s.showField, showFlux: s.showFlux, force: s.force, distance: s.distance };
+            showField: s.showField, showFlux: s.showFlux, force: s.force, distance: s.distance,
+            units: {q1:"µC", q2:"µC", distance:"m", "force.newtons":"N", "force.magnitude":"mN", k:"10^9 N m²/C²"} };
         }),
       },
       {
@@ -376,8 +406,8 @@ const CoulombsLaw3DSimulator = () => {
     return () => controller.abort();
   }, [initialMcp]);
 
-  const sphere1Color = q1 >= 0 ? "#ff4444" : "#4444ff";
-  const sphere2Color = q2 >= 0 ? "#ff4444" : "#4444ff";
+  const sphere1Color = q1 === 0 ? "#94a3b8" : q1 > 0 ? "#ff4444" : "#4444ff";
+  const sphere2Color = q2 === 0 ? "#94a3b8" : q2 > 0 ? "#ff4444" : "#4444ff";
 
   const p1Array = [pos1.x, pos1.y, pos1.z];
   const p2Array = [pos2.x, pos2.y, pos2.z];
@@ -431,7 +461,7 @@ const CoulombsLaw3DSimulator = () => {
                 <FluxLines3D q1={q1} q2={q2} pos1={pos1} pos2={pos2} />
               )}
 
-              <ForceArrows pos1={pos1} pos2={pos2} force={force} />
+              {force?.valid && force.newtons > 0 && <ForceArrows pos1={pos1} pos2={pos2} force={force} />}
 
               <Sphere position={p1Array} args={[0.5, 32, 32]}>
                 <meshStandardMaterial
@@ -439,16 +469,7 @@ const CoulombsLaw3DSimulator = () => {
                   emissive={sphere1Color}
                   emissiveIntensity={0.6}
                 />
-                <Text
-                  position={[0, 1.2, 0]}
-                  fontSize={0.4}
-                  color="white"
-                  anchorX="center"
-                  anchorY="middle"
-                  billboard
-                >
-                  {q1}μC
-                </Text>
+                <ChargeLabel value={q1} offset={1.2} />
               </Sphere>
 
               <Sphere position={p2Array} args={[0.5, 32, 32]}>
@@ -457,16 +478,7 @@ const CoulombsLaw3DSimulator = () => {
                   emissive={sphere2Color}
                   emissiveIntensity={0.6}
                 />
-                <Text
-                  position={[0, 1.2, 0]}
-                  fontSize={0.4}
-                  color="white"
-                  anchorX="center"
-                  anchorY="middle"
-                  billboard
-                >
-                  {q2}μC
-                </Text>
+                <ChargeLabel value={q2} offset={distance < 1.5 ? -1.2 : 1.2} />
               </Sphere>
             </ThreeDCanvas>
 

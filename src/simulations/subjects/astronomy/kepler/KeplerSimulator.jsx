@@ -21,6 +21,7 @@ const KeplerSimulator = () => {
 
   const physicsRef = useRef(new KeplerEngine());
   const requestRef = useRef(null);
+  const lastFrame = useRef(null);
 
   const handleReset = useCallback(
     (currentParams = params) => {
@@ -32,7 +33,7 @@ const KeplerSimulator = () => {
       );
       // Initial State update
       const stats = physicsRef.current.getStats();
-      setTelemetry({ v: stats.v, r: stats.r, t: 0 });
+      setTelemetry({ ...stats, t: 0 });
       setStatus(stats.status);
       setLogs([]);
     },
@@ -66,7 +67,8 @@ const KeplerSimulator = () => {
         execute: createSafeToolExecutor("kepler_get_state", async () => ({
           simulationId: "astronomy.kepler-lab",
           running: liveRef.current.isRunning, params: liveRef.current.params,
-          telemetry: liveRef.current.telemetry, status: liveRef.current.status,
+          telemetry: { ...physicsRef.current.getStats(), t: physicsRef.current.t },
+          status: physicsRef.current.status,
         })),
       },
       {
@@ -115,37 +117,32 @@ const KeplerSimulator = () => {
     return () => controller.abort();
   }, []);
 
-  const animate = useCallback(() => {
+  const animate = useCallback((now) => {
     if (!isRunning) return;
-
     const engine = physicsRef.current;
-    const stats = engine.update(PHYSICS.DT, params);
-
-    // Update status if it changes (e.g. from Stable to Crashed)
-    if (stats.status !== status) {
-      setStatus(stats.status);
+    const elapsed = Math.max(0, now - (lastFrame.current ?? now)) / 1000;
+    lastFrame.current = now;
+    const samples = engine.advanceFrame(elapsed, params);
+    if (samples.length) {
+      setTelemetry(samples.at(-1));
+      setLogs(prev => [...prev, ...samples.map(({ t, v }) => ({ t, v }))].slice(-60));
     }
-
-    if (stats.crashed) {
+    if (engine.status === "CRASHED") {
+      setStatus("CRASHED");
       setIsRunning(false);
+      return;
     }
-
-    // Throttle UI Updates
-    if (Math.floor(engine.t * 60) % 6 === 0) {
-      setTelemetry({ t: engine.t, v: stats.v, r: stats.r });
-      setLogs((prev) => {
-        const newLog = [...prev, { t: engine.t, v: stats.v }];
-        if (newLog.length > 60) newLog.shift();
-        return newLog;
-      });
-    }
-
     requestRef.current = requestAnimationFrame(animate);
-  }, [isRunning, params, status]);
+  }, [isRunning, params]);
 
   useEffect(() => {
+    lastFrame.current = null;
     if (isRunning) requestRef.current = requestAnimationFrame(animate);
-    else cancelAnimationFrame(requestRef.current);
+    else {
+      cancelAnimationFrame(requestRef.current);
+      const engine = physicsRef.current;
+      setTelemetry({ ...engine.getStats(), t: engine.t });
+    }
     return () => cancelAnimationFrame(requestRef.current);
   }, [isRunning, animate]);
 

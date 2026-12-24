@@ -5,6 +5,8 @@ import {publishCameraSnapshot,clearCameraSnapshot} from "@/platform/agent/camera
 import threeCameraIds from "../../../functions/control/data/threeCameraIds.generated.json";
 import { useParams, useNavigate } from "react-router-dom";
 import { Box, Paper, Typography } from "@mui/material";
+import LabFrame from "@/platform/lab/LabFrame";
+import {isPrivateLab} from "@/platform/lab/private.js";
 import SimulationLayout from "@/components/layout/SimulationLayout";
 import { SafeAreaContainer } from "@/components/mobile";
 import { simulationRegistry } from "@/simulations/registry";
@@ -22,10 +24,10 @@ export default function RunSimulation() {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  const SimulationComponent = simulationRegistry[id] || null;
+  const SimulationComponent = Object.hasOwn(simulationRegistry, id) ? simulationRegistry[id] : null;
 
   useEffect(() => {
-    if (!id || !SimulationComponent) return;
+    if (isPrivateLab() || !id || !SimulationComponent) return;
 
     const trackView = async () => {
       try {
@@ -53,7 +55,7 @@ export default function RunSimulation() {
       <SimulationLayout
         onBack={handleBack}
         fullHeight
-        hideBackButton={id === "creative.patterns.ambient-pattern-studio"}
+        hideBackButton={Boolean(SimulationComponent)}
       >
         {!SimulationComponent ? (
           <Box sx={{ p: 3 }}>
@@ -76,6 +78,7 @@ export default function RunSimulation() {
             </Paper>
           </Box>
         ) : (
+          <LabFrame id={id} key={id} onBack={handleBack}>
           <Suspense
             fallback={
               <Box
@@ -113,6 +116,7 @@ export default function RunSimulation() {
           >
             <SimulationComponent />
           </Suspense>
+          </LabFrame>
         )}
       </SimulationLayout>
     </SafeAreaContainer>

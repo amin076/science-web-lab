@@ -13,7 +13,7 @@ import { useAgentSimulationTools } from "@/webmcp/useAgentSimulationTools.js";
 import AgentCanvasRecorder from "@/components/shared/video/AgentCanvasRecorder.jsx";
 
 import {useRemoteSimulationSession} from "@/platform/control/useRemoteSimulationSession.js";
-import {stepPendulumState,pendulumMeasurements} from "@/esbiko-physics/mechanics/simplePendulumModel.js";
+import {pendulumAlpha,stepPendulumState,samplePendulum} from "@/esbiko-physics/mechanics/simplePendulumModel.js";
 const PENDULUM_AGENT_PARAMETERS = Object.freeze({
   lengthM: { type: "number", minimum: 0.5, maximum: 3 },
   massKg: { type: "number", minimum: 0.1, maximum: 10 },
@@ -71,7 +71,7 @@ export default function Pendulum() {
   const engine = useRef({
     theta: degToRad(entryAngle),
     omega: 0,
-    alpha: 0,
+    alpha: pendulumAlpha({theta:degToRad(entryAngle),omega:0},{lengthM,elasticity}),
     lastT: 0,
 
     // ✅ stable sim clock (seconds)
@@ -84,23 +84,29 @@ export default function Pendulum() {
     flashIntensity: 0,
   });
 
-  const drawFrameRef=useRef(null);
+  const drawFrameRef = useRef(null);
+  const remoteFrameRef = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(remoteFrameRef.current), []);
   const remote=useRemoteSimulationSession(snapshot=>{
     const p=snapshot.parameters;
     const setters={lengthM:setLengthM,massKg:setMassKg,entryAngle:setEntryAngle,elasticity:setElasticity,
       pxPerMeter:setPxPerMeter,bobRadius:setBobRadius,trailLen:setTrailLen,showVectors:setShowVectors,showTrail:setShowTrail,showGraph:setShowGraph};
     for(const [key,value] of Object.entries(p))setters[key]?.(value);
     if(snapshot.state.tSec<engine.current.tSec){engine.current.trail=[];engine.current.history=[];}
-    Object.assign(engine.current,snapshot.state);setRunning(snapshot.running);
-    requestAnimationFrame(()=>drawFrameRef.current?.());
+    Object.assign(engine.current, snapshot.state, { parameters: p });
+    setRunning(snapshot.running);
+    samplePendulum(engine.current, p, engine.current.history);
+    cancelAnimationFrame(remoteFrameRef.current);
+    remoteFrameRef.current = requestAnimationFrame(() => drawFrameRef.current?.());
   });
   const changeParameter=(key,setter)=>value=>remote.requested
     ? remote.command("configure",{parameters:{[key]:value}}).catch(e=>console.warn(e.message)):setter(value);
   const togglePlayback=()=>remote.requested?remote.command(running?"pause":"play").catch(e=>console.warn(e.message)):setRunning(v=>!v);
   const resetExperiment=()=>remote.requested?remote.command("reset").catch(e=>console.warn(e.message)):(setRunning(false),resetPhysics());
-  const drawFrame = (s = engine.current, physics = null) => {
-    if (!physics)
-      physics = pendulumMeasurements(s,{lengthM,massKg});
+  const drawFrame = (s = engine.current) => {
+    const parameters = remote.requested && s.parameters ? s.parameters : {lengthM, massKg, elasticity};
+    const physics = samplePendulum(s, parameters, s.history);
+    s.alpha = physics.alpha;
     canvasRef.current?.draw(s, showVectors, showTrail);
     hudRef.current?.update(s, physics);
     if (showGraph) graphRef.current?.update(s.history);
@@ -113,7 +119,7 @@ export default function Pendulum() {
     s.theta = degToRad(entryAngle);
     s.lastTheta = s.theta;
     s.omega = 0;
-    s.alpha = 0;
+    s.alpha = pendulumAlpha(s,{lengthM,elasticity});
     s.tSec = 0; // ✅ reset time
     s.trail = [];
     s.history = [];
@@ -135,7 +141,7 @@ export default function Pendulum() {
     }
     return () => cancelAnimationFrame(rafRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running]);
+  }, [running, remote.requested, lengthM, massKg, elasticity, showGraph, showVectors, showTrail, pxPerMeter]);
 
   const loop = (tNow) => {
     rafRef.current = requestAnimationFrame(loop);
@@ -157,33 +163,7 @@ export default function Pendulum() {
     s.lastTheta = s.theta;
     s.flashIntensity = Math.max(0, s.flashIntensity - 3 * dt);
 
-    const {posX:px,posY:py,velX:vx,velY:vy,speed,pe,ke,total}=pendulumMeasurements(s,{lengthM,massKg});
-
-    // ✅ history uses seconds now
-    s.history.push({
-      t: s.tSec,
-      angle: s.theta,
-      omega: s.omega,
-      alpha: s.alpha,
-      posX: px,
-      posY: py,
-      velX: vx,
-      velY: vy,
-      speed,
-      ke,
-      pe,
-      total,
-    });
-    if (s.history.length > 900) s.history.shift();
-
-    drawFrame(s, {
-      ke,
-      pe,
-      total,
-      speed,
-      posX: px * pxPerMeter,
-      posY: py * pxPerMeter,
-    });
+    drawFrame(s);
   };
   useEffect(() => {
     if (!running) {
@@ -192,10 +172,13 @@ export default function Pendulum() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     running,
+    elasticity,
+    massKg,
     lengthM,
     pxPerMeter,
     bobRadius,
     showVectors,
+    showGraph,
     showTrail,
     trailLen,
   ]);
@@ -210,6 +193,7 @@ export default function Pendulum() {
         ...agentStateRef.current,
         thetaRadians: engine.current.theta,
         angularVelocity: engine.current.omega,
+        angularAccelerationRadps2: pendulumAlpha(engine.current,engine.current.parameters ?? agentStateRef.current),
         elapsedSeconds: engine.current.tSec,
         recording: videoRef.current?.getVideoStatus() || null,
       }),

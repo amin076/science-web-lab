@@ -126,7 +126,8 @@ export default function AmbientPatternStudio() {
   const shortsRecorderRef = useRef(null);
   const recordingTimeoutRef = useRef(null);
 
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(() => !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+  const [fullPreview, setFullPreview] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [captureGuide, setCaptureGuide] = useState("landscape");
   const [canvasBounds, setCanvasBounds] = useState(null);
@@ -364,6 +365,11 @@ export default function AmbientPatternStudio() {
   }, []);
 
   useEffect(() => {
+    // Keep native capture dimensions stable. Do expensive glow passes only at full quality.
+    const draft = !fullPreview && !isRecording ? document.createElement("canvas") : null;
+    if (draft) { draft.width = 640; draft.height = 360; }
+    const preview = draft?.getContext("2d", {alpha:false,willReadFrequently:true});
+    let lastSettings, lastTime;
     const draw = (now) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
@@ -385,7 +391,16 @@ export default function AmbientPatternStudio() {
 
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
-      renderAmbientPattern(ctx, canvas.width, canvas.height, elapsedRef.current, settingsRef.current);
+      if (isRecording || isPlaying || lastSettings !== settingsRef.current || lastTime !== elapsedRef.current) {
+        lastSettings = settingsRef.current;
+        lastTime = elapsedRef.current;
+        if (preview && !landscapeRecorderRef.current?.isRecording?.() && !shortsRecorderRef.current?.isRecording?.()) {
+          renderAmbientPattern(preview, draft.width, draft.height, lastTime, {...lastSettings, bloom:0});
+          ctx.drawImage(draft, 0, 0, canvas.width, canvas.height);
+        } else {
+          renderAmbientPattern(ctx, canvas.width, canvas.height, lastTime, lastSettings);
+        }
+      }
 
       rafRef.current = requestAnimationFrame(draw);
     };
@@ -395,7 +410,7 @@ export default function AmbientPatternStudio() {
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [isPlaying, isRecording, recordingFps]);
+  }, [isPlaying, isRecording, recordingFps, fullPreview]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -495,6 +510,13 @@ export default function AmbientPatternStudio() {
           </div>
         </div>
 
+        <label className="mb-3 block text-sm text-cyan-100">
+          <input type="checkbox" checked={fullPreview} disabled={isRecording}
+            onChange={e=>setFullPreview(e.target.checked)} /> Full quality preview
+          <span className="block text-xs mt-1">{fullPreview || isRecording
+            ? "Full HD · effects enabled"
+            : "640 × 360 · glow off. Studio recording uses full quality. For Lab capture enable full preview first."}</span>
+        </label>
         <div className="mb-4 grid grid-cols-2 gap-2">
           <button
             onClick={() => setIsPlaying((value) => !value)}

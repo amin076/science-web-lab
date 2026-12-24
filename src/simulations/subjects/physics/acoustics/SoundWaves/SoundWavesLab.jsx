@@ -1,14 +1,12 @@
 import React, { useState, useEffect, useRef } from "react";
-import Sketch from "react-p5";
+import { createSoundPlayer } from "./soundPlayer.js";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Activity,
-  Volume2,
   Play,
   Square,
   Triangle,
   Zap,
-  Waves,
   Pause,
   Mic,
   Settings2,
@@ -67,7 +65,10 @@ const SoundWavesLab = () => {
 
   // --- Global State ---
   const [mode, setMode] = useState(initialMcp.values.mode); // 'generator', 'beats', 'mic'
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [player] = useState(() => createSoundPlayer());
+  const [audioState, setAudioState] = useState("idle");
+  const isPlaying = audioState === "playing";
+  const isStarting = audioState === "starting";
 
   // --- Generator State ---
   const [freq1, setFreq1] = useState(initialMcp.values.freq1);
@@ -75,184 +76,88 @@ const SoundWavesLab = () => {
   const [volume, setVolume] = useState(initialMcp.values.volume);
   const [waveType, setWaveType] = useState(initialMcp.values.waveType);
 
-  // --- Refs ---
-  const audioCtxRef = useRef(null);
-  const osc1Ref = useRef(null);
-  const osc2Ref = useRef(null); // Second oscillator for interference
-  const micStreamRef = useRef(null);
-  const gainNodeRef = useRef(null);
-  const analyserRef = useRef(null);
-  const dataArrayRef = useRef(null);
-
-  // --- Audio Cleanup Helper ---
-  const stopAudio = () => {
-    if (osc1Ref.current) {
-      osc1Ref.current.stop();
-      osc1Ref.current.disconnect();
-      osc1Ref.current = null;
-    }
-    if (osc2Ref.current) {
-      osc2Ref.current.stop();
-      osc2Ref.current.disconnect();
-      osc2Ref.current = null;
-    }
-    if (micStreamRef.current) {
-      micStreamRef.current.getTracks().forEach((track) => track.stop());
-      micStreamRef.current = null;
-    }
-    setIsPlaying(false);
-  };
-
-  // --- Audio Initialization Logic ---
-  const initAudioContext = () => {
-    if (!audioCtxRef.current) {
-      const AudioContext = window.AudioContext || window.webkitAudioContext;
-      audioCtxRef.current = new AudioContext();
-      analyserRef.current = audioCtxRef.current.createAnalyser();
-      analyserRef.current.fftSize = 2048;
-      // Smoothing helps the visualizer look less jittery
-      analyserRef.current.smoothingTimeConstant = 0.85;
-      const bufferLength = analyserRef.current.frequencyBinCount;
-      dataArrayRef.current = new Uint8Array(bufferLength);
-    }
-    if (audioCtxRef.current.state === "suspended") {
-      audioCtxRef.current.resume();
-    }
-  };
-
-  const startSimulation = async () => {
-    initAudioContext();
-    stopAudio(); // Safety reset
-
-    const ctx = audioCtxRef.current;
-    const analyser = analyserRef.current;
-
-    // Master Gain
-    const masterGain = ctx.createGain();
-    masterGain.gain.setValueAtTime(volume, ctx.currentTime);
-    masterGain.connect(analyser);
-    analyser.connect(ctx.destination);
-    gainNodeRef.current = masterGain;
-
-    if (mode === "mic") {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
-        });
-        micStreamRef.current = stream;
-        const source = ctx.createMediaStreamSource(stream);
-        // Note: For mic, we connect to analyser but usually NOT to destination (speakers)
-        // to prevent nasty feedback loops.
-        source.connect(analyser);
-        setIsPlaying(true);
-      } catch (err) {
-        alert("Microphone access denied or not available.");
-        console.error(err);
-      }
-    } else {
-      // Create Osc 1
-      const osc1 = ctx.createOscillator();
-      osc1.type = waveType;
-      osc1.frequency.setValueAtTime(freq1, ctx.currentTime);
-      osc1.connect(masterGain);
-      osc1.start();
-      osc1Ref.current = osc1;
-
-      // Create Osc 2 (Only for Beats Mode)
-      if (mode === "beats") {
-        const osc2 = ctx.createOscillator();
-        osc2.type = waveType;
-        osc2.frequency.setValueAtTime(freq2, ctx.currentTime);
-        osc2.connect(masterGain);
-        osc2.start();
-        osc2Ref.current = osc2;
-      }
-
-      setIsPlaying(true);
-    }
-  };
-
   const toggleSimulation = () => {
-    if (isPlaying) {
-      stopAudio();
-    } else {
-      startSimulation();
-    }
+    if (isStarting || isPlaying) player.stop();
+    else player.start({ mode, freq1, freq2, waveType, volume }, setAudioState);
   };
 
-  // --- Live Parameter Updates ---
-  useEffect(() => {
-    const ctx = audioCtxRef.current;
-    if (isPlaying && ctx) {
-      if (osc1Ref.current)
-        osc1Ref.current.frequency.setTargetAtTime(freq1, ctx.currentTime, 0.1);
-      if (osc2Ref.current)
-        osc2Ref.current.frequency.setTargetAtTime(freq2, ctx.currentTime, 0.1);
-      if (gainNodeRef.current)
-        gainNodeRef.current.gain.setTargetAtTime(volume, ctx.currentTime, 0.1);
-
-      if (osc1Ref.current) osc1Ref.current.type = waveType;
-      if (osc2Ref.current) osc2Ref.current.type = waveType;
-    }
-  }, [freq1, freq2, volume, waveType, isPlaying]);
-
-  // Handle Mode Switching
-  useEffect(() => {
-    stopAudio();
-  }, [mode]);
-
-  // --- P5 Visualization ---
-  const setup = (p5, canvasParentRef) => {
-    const w = canvasParentRef.clientWidth - 2;
-    p5.createCanvas(w, 350).parent(canvasParentRef);
+  const changeMode = nextMode => {
+    if (nextMode === mode) return;
+    player.stop();
+    setAudioState("idle");
+    setMode(nextMode);
   };
 
-  const draw = (p5) => {
-    p5.background(15, 23, 42);
+  useEffect(() => {
+    player.update({ mode, freq1, freq2, waveType, volume });
+  }, [player, mode, freq1, freq2, waveType, volume]);
 
-    // Grid (Oscilloscope style)
-    p5.stroke(30, 41, 59);
-    p5.strokeWeight(1);
-    const gridSize = 40;
-    for (let x = 0; x < p5.width; x += gridSize) p5.line(x, 0, x, p5.height);
-    for (let y = 0; y < p5.height; y += gridSize) p5.line(0, y, p5.width, y);
+  useEffect(() => {
+    const onVisibilityChange = () => { if (document.hidden) player.stop(); };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", player.stop);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", player.stop);
+      player.dispose();
+    };
+  }, [player]);
 
-    p5.stroke(51, 65, 85);
-    p5.line(0, p5.height / 2, p5.width, p5.height / 2);
-
-    if (isPlaying && analyserRef.current) {
-      analyserRef.current.getByteTimeDomainData(dataArrayRef.current);
-
-      p5.noFill();
-      p5.strokeWeight(3);
-
-      // Neon Glow
-      p5.drawingContext.shadowBlur = 15;
-      p5.drawingContext.shadowColor = mode === "beats" ? "#f472b6" : "#22d3ee"; // Pink for beats, Cyan for others
-      p5.stroke(mode === "beats" ? "#f472b6" : "#22d3ee");
-
-      p5.beginShape();
-      const sliceWidth =
-        (p5.width * 1.0) / analyserRef.current.frequencyBinCount;
-      let x = 0;
-      for (let i = 0; i < analyserRef.current.frequencyBinCount; i++) {
-        const v = dataArrayRef.current[i] / 128.0;
-        const y = v * (p5.height / 2);
-        p5.vertex(x, y);
-        x += sliceWidth;
+  // Draw the analyser directly. No dynamic script evaluation is needed.
+  const scopeRef = useRef(null);
+  useEffect(() => {
+    const canvas = scopeRef.current;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    let frame = 0;
+    const paint = () => {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (!w || !h) return;
+      const ratio = Math.min(2, window.devicePixelRatio || 1);
+      const width = Math.round(w * ratio);
+      const height = Math.round(h * ratio);
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
       }
-      p5.endShape();
-      p5.drawingContext.shadowBlur = 0;
-    } else {
-      p5.stroke(71, 85, 105);
-      p5.line(0, p5.height / 2, p5.width, p5.height / 2);
-    }
-  };
-
-  const windowResized = (p5) => {
-    const parent = document.getElementById("canvas-container");
-    if (parent) p5.resizeCanvas(parent.clientWidth - 2, 350);
-  };
+      ctx.setTransform(width / w, 0, 0, height / h, 0, 0);
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(0, 0, w, h);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "#1e293b";
+      ctx.beginPath();
+      for (let x = 0; x < w; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+      for (let y = 0; y < h; y += 40) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+      ctx.stroke();
+      ctx.strokeStyle = "#475569";
+      ctx.beginPath();
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(w, h / 2);
+      ctx.stroke();
+      const samples = isPlaying && player.readSamples();
+      if (!samples || samples.length < 2) return;
+      ctx.save();
+      ctx.lineWidth = 3;
+      ctx.shadowBlur = 15;
+      ctx.strokeStyle = ctx.shadowColor = mode === "beats" ? "#f472b6" : "#22d3ee";
+      ctx.beginPath();
+      ctx.moveTo(0, samples[0] * h / 256);
+      for (let i = 1; i < samples.length; i++) {
+        ctx.lineTo(i * w / (samples.length - 1), samples[i] * h / 256);
+      }
+      ctx.stroke();
+      ctx.restore();
+    };
+    const tick = () => {
+      paint();
+      if (isPlaying) frame = requestAnimationFrame(tick);
+    };
+    const observer = new ResizeObserver(paint);
+    observer.observe(canvas);
+    tick();
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
+  }, [player, mode, isPlaying]);
 
   return (
     <div className="relative w-full h-full overflow-y-auto bg-slate-950 text-slate-200 font-sans">
@@ -274,21 +179,21 @@ const SoundWavesLab = () => {
                 id="generator"
                 label="Tone Generator"
                 icon={Activity}
-                onClick={setMode}
+                onClick={changeMode}
               />
               <ModeTab
                 active={mode}
                 id="beats"
                 label="Interference & Beats"
                 icon={Layers}
-                onClick={setMode}
+                onClick={changeMode}
               />
               <ModeTab
                 active={mode}
                 id="mic"
                 label="Microphone Analysis"
                 icon={Mic}
-                onClick={setMode}
+                onClick={changeMode}
               />
             </div>
           </div>
@@ -298,19 +203,27 @@ const SoundWavesLab = () => {
             whileTap={{ scale: 0.95 }}
             onClick={toggleSimulation}
             className={`px-8 py-3 rounded-full font-bold shadow-lg flex items-center gap-2 transition-all ${
-              isPlaying
+              isPlaying || isStarting
                 ? "bg-rose-500/20 text-rose-400 border border-rose-500/50 hover:bg-rose-500/30"
                 : "bg-cyan-500 text-slate-950 hover:bg-cyan-400 hover:shadow-[0_0_20px_rgba(34,211,238,0.5)]"
             }`}
           >
-            {isPlaying ? (
+            {isPlaying || isStarting ? (
               <Pause size={20} fill="currentColor" />
             ) : (
               <Play size={20} fill="currentColor" />
             )}
-            {isPlaying ? "Stop Audio" : "Start Audio"}
+            {isStarting ? "Cancel start" : isPlaying ? "Stop Audio" :
+              mode === "mic" ? "Start Microphone" : "Start Audio"}
           </motion.button>
         </div>
+
+        {audioState === "error" && (
+          <p role="alert" className="text-amber-300">
+            {mode === "mic" ? "Microphone unavailable. Check device access or use the tone generator." :
+              "Audio unavailable. Check browser audio permissions and try again."}
+          </p>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* LEFT COLUMN: Controls */}
@@ -391,7 +304,10 @@ const SoundWavesLab = () => {
                           <strong>Beat Frequency:</strong>{" "}
                           {Math.abs(freq1 - freq2)} Hz
                           <br />
-                          (The pulsing speed you hear)
+                          {waveType === "sine" && freq1 !== freq2
+                          ? "For nearby sine tones, this is the rate of amplitude pulses."
+                          : "Fundamental frequency difference."}
+                        <br />Each source receives half the selected amplitude.
                         </div>
                       </div>
                     </ControlCard>
@@ -462,7 +378,7 @@ const SoundWavesLab = () => {
                   {mode === "mic" ? "Mic Input" : "Oscilloscope"}
                 </span>
               </div>
-              <Sketch setup={setup} draw={draw} windowResized={windowResized} />
+              <canvas ref={scopeRef} aria-label="Live sound waveform" className="block w-full h-[350px]" />
             </div>
 
             {/* Dynamic Educational Info */}

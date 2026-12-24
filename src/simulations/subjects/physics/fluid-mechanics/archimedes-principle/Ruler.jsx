@@ -1,5 +1,5 @@
 import React from "react";
-import { Text } from "@react-three/drei";
+import Text from "@/platform/rendering/LocalLabel.jsx";
 import { WATER_LEVEL, TANK_FLOOR_Y } from "./constants";
 
 export default function Ruler() {

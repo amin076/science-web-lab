@@ -3,12 +3,13 @@ import { PHYSICS } from "./constants";
 export class KeplerEngine {
   constructor() {
     this.t = 0;
+    this.remainder = 0;
     this.state = { x: 0, y: 0, vx: 0, vy: 0 };
     this.trail = [];
     this.orbitCurve = [];
     this.sweeps = [];
     this.sweepTimer = 0;
-    this.lastSweepPos = null;
+    this.sweepPoints = [];
     this.status = "READY"; // READY, STABLE, ESCAPE, CRASHED
 
     this.orbitParams = { period: 0, energy: 0 };
@@ -16,9 +17,12 @@ export class KeplerEngine {
 
   reset(r, vMag, angleDeg) {
     this.t = 0;
+    this.remainder = 0;
     this.trail = [];
+    this.orbitCurve = [];
     this.sweeps = [];
     this.sweepTimer = 0;
+    this.sweepPoints = [];
     this.status = "STABLE"; // Assume stable initially
 
     // Convert Angle (deg) to Rads
@@ -29,7 +33,6 @@ export class KeplerEngine {
     const vy = vMag * Math.sin(angleRad);
 
     this.state = { x: r, y: 0, vx, vy };
-    this.lastSweepPos = { x: r, y: 0 };
 
     // Calculate Specific Orbital Energy (Vis-viva)
     // E = v^2/2 - GM/r
@@ -70,8 +73,70 @@ export class KeplerEngine {
     }
   }
 
+  // Build sectors from the actual path. If a step crosses a time boundary,
+  // both sectors share the interpolated position and keep their share of dt.
+  recordSweep(x, y, nextX, nextY, dt) {
+    // Bound the history for orbits arbitrarily close to escape. At the
+    // default 60 Hz this retains at most 241 segments per completed sector.
+    const interval = Math.min(4, Math.max(0.2, this.orbitParams.period / 16));
+    if (!this.sweepPoints.length) this.sweepPoints.push({ x, y });
+
+    let used = 0;
+    while (used < dt) {
+      const remaining = dt - used;
+      const toBoundary = interval - this.sweepTimer;
+      const completes = remaining >= toBoundary - 1e-12;
+      used = remaining > toBoundary + 1e-12 ? used + toBoundary : dt;
+      const tip = used === dt ? { x: nextX, y: nextY } : {
+        x: x + (nextX - x) * (used / dt),
+        y: y + (nextY - y) * (used / dt),
+      };
+      this.sweepPoints.push(tip);
+      if (!completes) {
+        this.sweepTimer += remaining;
+        break;
+      }
+      const points = this.sweepPoints;
+      let twiceArea = 0;
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1], b = points[i];
+        twiceArea += a.x * b.y - a.y * b.x;
+      }
+      this.sweeps.push({
+        p1: points[0], p2: tip, points, duration: interval, area: Math.abs(twiceArea) / 2,
+      });
+      if (this.sweeps.length > 12) this.sweeps.shift();
+      this.sweepPoints = [tip];
+      this.sweepTimer = 0;
+    }
+  }
+
+  // The integrator uses fixed model steps, not one step per display frame.
+  // Drop background backlog beyond 250 ms. Sample HUD/logs in model time.
+  advanceFrame(seconds, params) {
+    if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError("Invalid frame time");
+    const dt = PHYSICS.DT;
+    this.remainder += Math.min(seconds, 0.25);
+    const steps = Math.floor(this.remainder / dt + 1e-10);
+    this.remainder = Math.max(0, this.remainder - steps * dt);
+    const samples = [];
+    for (let i = 0; i < steps; i++) {
+      const stats = this.update(dt, params);
+      if (stats.crashed || Math.round(this.t / dt) % 6 === 0) {
+        samples.push({ ...stats, t: this.t });
+      }
+      if (stats.crashed) {
+        this.remainder = 0;
+        break;
+      }
+    }
+    return samples;
+  }
+
   update(dt, params) {
     if (this.status === "CRASHED") return { ...this.getStats(), crashed: true };
+    if (!Number.isFinite(dt) || dt < 0 || dt > 1) throw new RangeError("Invalid Kepler time step");
+    if (dt === 0) return this.getStats();
 
     const { x, y, vx, vy } = this.state;
     const r2 = x * x + y * y;
@@ -103,24 +168,12 @@ export class KeplerEngine {
       if (this.trail.length > PHYSICS.MAX_TRAIL) this.trail.shift();
     }
 
-    // Update Sweeps (only if bound orbit and enabled)
     if (params.showSweeps && this.status === "STABLE") {
-      this.sweepTimer += dt;
-      // Scale sweep interval to look good
-      const interval = Math.max(0.2, (this.orbitParams.period || 5) / 16);
-
-      if (this.sweepTimer > interval) {
-        this.sweeps.push({
-          p1: { ...this.lastSweepPos },
-          p2: { x: newX, y: newY },
-        });
-        this.lastSweepPos = { x: newX, y: newY };
-        this.sweepTimer = 0;
-        if (this.sweeps.length > 12) this.sweeps.shift();
-      }
-    } else {
-      if (!params.showSweeps && this.sweeps.length > 0) this.sweeps = [];
-      this.lastSweepPos = { x: newX, y: newY };
+      this.recordSweep(x, y, newX, newY, dt);
+    } else if (this.sweeps.length || this.sweepPoints.length) {
+      this.sweeps = [];
+      this.sweepPoints = [];
+      this.sweepTimer = 0;
     }
 
     return this.getStats();
@@ -128,9 +181,12 @@ export class KeplerEngine {
 
   getStats() {
     const { x, y, vx, vy } = this.state;
+    const lastSweep = this.sweeps.at(-1);
     return {
       r: Math.sqrt(x * x + y * y),
       v: Math.sqrt(vx * vx + vy * vy),
+      sweepArea: lastSweep?.area ?? null,
+      sweepDuration: lastSweep?.duration ?? null,
       status: this.status,
       crashed: this.status === "CRASHED",
     };

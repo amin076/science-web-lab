@@ -1,0 +1,257 @@
+{
+  "contractVersion": "esbiko.science.v1",
+  "status": "proposal",
+  "id": "physics.mechanics.simple-pendulum",
+  "modelVersion": "1.0.0",
+  "subject": "مکانیک",
+  "levels": [
+    "school",
+    "university"
+  ],
+  "prerequisites": [
+    "رادیان",
+    "سرعت زاویه‌ای"
+  ],
+  "question": "اگر جرم دو برابر شود آیا دوره تغییر می‌کند؟",
+  "sources": [
+    {
+      "url": "https://openstax.org/books/university-physics-volume-1/pages/15-4-pendulums",
+      "section": "15.4 • Simple pendulum"
+    }
+  ],
+  "assets": [
+    {
+      "kind": "هندسهٔ تولیدشده با محاسبه",
+      "license": "بدون دارایی بیرونی در این نمونه"
+    }
+  ],
+  "model": {
+    "assumptions": [
+      "جرم نقطه‌ای، میلهٔ صلب سبک، بدون اتلاف",
+      "شتاب گرانش ثابت ۹٫۸۱ متر بر مجذور ثانیه",
+      "رهاسازی با سرعت صفر"
+    ],
+    "domain": "صفحه‌ای، دامنه تا ۱۷۰ درجه، تقریب زاویهٔ کوچک تنها برای مقایسه در ۵ درجه",
+    "method": "اویلر نیمه‌ضمنی، ابتدا سرعت سپس زاویه، محاسبهٔ دوبارهٔ شتاب در وضعیت خروجی",
+    "errors": "خطای گام مرتبهٔ اول در حالت، خطای گردکردن و تقریب دامنهٔ کوچک در مرجع خطی",
+    "coordinates": "مبدأ تکیه‌گاه، راست و پایین مثبت، زاویه از قائم رو به پایین به سمت راست مثبت",
+    "inputs": {
+      "lengthM": {
+        "label": "طول",
+        "kind": "number",
+        "unit": "m",
+        "internalUnit": "m",
+        "scaleToInternal": 1,
+        "offsetToInternal": 0,
+        "min": 0.5,
+        "max": 3,
+        "initial": 1
+      },
+      "massKg": {
+        "label": "جرم",
+        "kind": "number",
+        "unit": "kg",
+        "internalUnit": "kg",
+        "scaleToInternal": 1,
+        "offsetToInternal": 0,
+        "min": 0.1,
+        "max": 10,
+        "initial": 1
+      },
+      "entryAngle": {
+        "label": "زاویهٔ رهاسازی",
+        "kind": "number",
+        "unit": "deg",
+        "internalUnit": "rad",
+        "scaleToInternal": 0.017453292519943295,
+        "offsetToInternal": 0,
+        "min": -170,
+        "max": 170,
+        "initial": 60
+      }
+    },
+    "outputs": {
+      "theta": {
+        "meaning": "زاویهٔ کنونی",
+        "unit": "rad",
+        "digits": 5,
+        "absTol": 1e-10
+      },
+      "omega": {
+        "meaning": "سرعت زاویه‌ای",
+        "unit": "rad/s",
+        "digits": 5,
+        "absTol": 1e-10
+      },
+      "alpha": {
+        "meaning": "شتاب زاویه‌ای همان گام",
+        "unit": "rad/s^2",
+        "digits": 5,
+        "absTol": 1e-10
+      },
+      "total": {
+        "meaning": "انرژی کل با مبدأ پتانسیل در پایین",
+        "unit": "J",
+        "digits": 5,
+        "absTol": 1e-10
+      }
+    },
+    "invalid": "reject-atomic"
+  },
+  "time": {
+    "kind": "physical",
+    "stepSeconds": 0.004166666666666667,
+    "presentation": "سرعت نمایش فقط تعداد گام در هر فریم را تغییر می‌دهد",
+    "wall": "diagnostics-only",
+    "onConfigure": "pause-and-restart",
+    "reset": "پارامتر پیش‌فرض، شناسهٔ اجرای تازه، تاریخچهٔ خالی و محاسبهٔ مجدد در گام صفر و حالت توقف"
+  },
+  "view": {
+    "dim": "2D",
+    "scale": "یک ضریب یکنواخت پیکسل منطقی بر متر با برازش طول و حاشیهٔ ۱۰ درصد، شعاع نمادین",
+    "picking": "انتخاب وزنه فقط در توقف و تبدیل معکوس به زاویه",
+    "camera": null,
+    "fallback": "جدول متنی با تمام ورودی‌ها، خروجی‌ها و واحدها",
+    "chart": "زاویه در برابر ثانیه برای دوره، انرژی در برابر ثانیه برای سنجش خطا",
+    "actions": [
+      "اجرا و توقف",
+      "تک‌گام",
+      "مقایسهٔ دو اجرا"
+    ]
+  },
+  "evidence": {
+    "raw": "json",
+    "keys": [
+      "id",
+      "modelVersion",
+      "contractVersion",
+      "runId",
+      "revision",
+      "step",
+      "tSec",
+      "parameters",
+      "units",
+      "values"
+    ]
+  },
+  "lesson": {
+    "predict": "آیا جرم بیشتر حرکت را کند می‌کند؟",
+    "change": "جرم را از یک به دو تغییر بده و همهٔ مقادیر دیگر را ثابت بگذار",
+    "observe": "دو عبور هم‌جهت از صفر را در هر اجرا ثبت کن",
+    "explain": "جرم از معادلهٔ زاویه حذف می‌شود ولی انرژی با آن تغییر می‌کند",
+    "transfer": "تغییر طول در دامنهٔ ثابت چه اثری دارد؟",
+    "hints": [
+      "زمان بازگشت را بسنج",
+      "معادلهٔ زاویه را بر جرم تقسیم کن"
+    ],
+    "school": "مقایسهٔ دو دوره با طول برابر",
+    "university": "نصف کردن گام و سنجش همگرایی با حل غیرخطی"
+  },
+  "control": {
+    "required": [
+      "describe",
+      "configure",
+      "read",
+      "reset",
+      "cancel",
+      "restore",
+      "replay",
+      "export",
+      "play",
+      "pause",
+      "step"
+    ],
+    "validation": "shared",
+    "restore": "همان نسخه، وضعیت عددی و تنظیمات اعتبارسنجی‌شده، شاخهٔ تازه، توقف نمایش و بازخوانی",
+    "cancel": "لغو محاسبهٔ در جریان و حفظ آخرین بازبینی تأییدشده"
+  },
+  "accessibility": {
+    "keyboard": "ترتیب تمرکز مطابق فرم، ورودی عددی هم‌ارز کشیدن، کلیدهای جهت و بازنشانی قابل دسترس",
+    "nonVisual": "جدول زمان، زاویه، شتاب و انرژی با واحد و گزارش عبور از صفر",
+    "motion": "توقف گذار خودکار، نمایش وضعیت نهایی و جدول",
+    "sound": "مسیر کامل بی‌صدا"
+  },
+  "recovery": "بازسازی نما از آخرین تصویر معتبر مدل، حفظ دادهٔ خام و ارائهٔ جایگزین در شکست دوم",
+  "cases": [
+    {
+      "patch": {},
+      "atStep": 0,
+      "expect": {
+        "theta": 1.0471975511965976,
+        "omega": 0,
+        "alpha": -8.495709211125343,
+        "total": 4.905
+      }
+    },
+    {
+      "patch": {
+        "entryAngle": 0
+      },
+      "atStep": 240,
+      "expect": {
+        "theta": 0,
+        "omega": 0,
+        "alpha": 0,
+        "total": 0
+      }
+    },
+    {
+      "patch": {
+        "massKg": 2
+      },
+      "atStep": 0,
+      "expect": {
+        "total": 9.81
+      }
+    },
+    {
+      "patch": {},
+      "atStep": 1,
+      "expect": {
+        "theta": 1.0470500562450156,
+        "omega": -0.03539878837968893,
+        "alpha": -8.494985655979395,
+        "total": 4.904373516248718
+      }
+    },
+    {
+      "patch": {
+        "lengthM": 1,
+        "entryAngle": 60
+      },
+      "atStep": 240,
+      "expect": {
+        "theta": -1.0237870827794373,
+        "omega": -0.6462297396580947,
+        "alpha": 8.378563421336027,
+        "total": 4.916280103671665
+      }
+    },
+    {
+      "patch": {
+        "lengthM": 2,
+        "entryAngle": 60
+      },
+      "atStep": 480,
+      "expect": {
+        "theta": -0.5843302525945853,
+        "omega": 1.8047125564512418,
+        "alpha": 2.705798526297678,
+        "total": 9.76929122180946
+      }
+    },
+    {
+      "patch": {
+        "lengthM": 0.5,
+        "entryAngle": -5
+      },
+      "atStep": 960,
+      "expect": {
+        "theta": -0.03718213212822716,
+        "omega": -0.35109150057527333,
+        "alpha": 0.7293453505902961,
+        "total": 0.018798372714519805
+      }
+    }
+  ]
+}

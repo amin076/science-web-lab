@@ -1,0 +1,31 @@
+.evolution-lesson {
+  height: 100%;
+  min-width: 0;
+}
+
+/* The stage rail sits inside a vertical touch surface. Keep every destination
+   reachable without an additional, unlabelled horizontal swipe. */
+@media (max-width: 1120px) {
+  .evolution-lesson .timeline-era-strip {
+    flex-wrap: wrap;
+  }
+  .evolution-lesson .timeline-event-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(92px, 100%), 1fr));
+  }
+  .evolution-lesson .timeline-event {
+    min-width: 0;
+    min-height: 64px;
+    padding: 6px 4px;
+  }
+  .evolution-lesson .timeline-event small {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+  }
+  .evolution-lesson .timeline-event:focus-visible {
+    outline: 2px solid #86ece3;
+    outline-offset: -2px;
+  }
+}

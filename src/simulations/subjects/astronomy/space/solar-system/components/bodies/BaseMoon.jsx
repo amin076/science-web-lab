@@ -2,7 +2,8 @@ import React, { useRef } from "react";
 import PlanetLabel from "../labels/PlanetLabel";
 import { useFrame, useLoader } from "@react-three/fiber";
 import { TextureLoader } from "three";
-import { Billboard, Text, Line } from "@react-three/drei";
+import { Billboard, Line } from "@react-three/drei";
+import Text from "@/platform/rendering/LocalLabel.jsx";
 import * as THREE from "three";
 
 import {solarMoonPosition} from "@/esbiko-physics/astronomy/solarSessionModel.js";
@@ -39,7 +40,7 @@ export default function BaseMoon({
     if (!data) return;
 
     const phase=sessionClock?sessionClock.current.phaseSeconds:clock.getElapsedTime()*speed;
-    const [x,,z]=solarMoonPosition(data,sessionClock?.v2?sessionClock.epochDays+phase:phase);
+    const [x,,z]=solarMoonPosition(data,phase,sessionClock?.epochDays);
 
     if (groupRef.current) {
       // Set local position
@@ -51,7 +52,12 @@ export default function BaseMoon({
 
         if (isTidallyLocked) {
           const tidalLockOffset = data.tidalLockOffset ?? -Math.PI / 2;
-          spinRef.current.rotation.y = -Math.atan2(x, z) + tidalLockOffset;
+          // A positive angle in the XZ orbit corresponds to a negative Y rotation.
+          spinRef.current.rotation.y = !sessionClock || sessionClock.v2
+            ? -Math.atan2(x, z) + tidalLockOffset
+            : -Math.atan2(z, x) - Math.PI / 2 + tidalLockOffset;
+        } else if (sessionClock && !sessionClock.v2) {
+          spinRef.current.rotation.y = -phase * 2 * Math.PI / rotationPeriod;
         } else {
           spinRef.current.rotation.y +=
             -0.1 * (1 / Math.abs(rotationPeriod)) * speed;

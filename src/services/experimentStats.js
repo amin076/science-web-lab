@@ -1,3 +1,4 @@
+import { isPrivateLab } from "../platform/lab/private.js";
 // src/services/experimentStats.js
 import { db } from "@/firebaseConfig";
 import {
@@ -16,7 +17,7 @@ import {
 const COL = "experimentStats";
 
 export async function trackExperimentView(experimentId) {
-  if (!experimentId) return;
+  if (isPrivateLab() || !experimentId) return;
 
   const ref = doc(db, COL, experimentId);
 
@@ -42,6 +43,7 @@ export async function trackExperimentView(experimentId) {
 }
 
 export async function getPopularExperimentIds(topN = 3) {
+  if (isPrivateLab()) return [];
   try {
     const q = query(collection(db, COL), orderBy("views", "desc"), limit(topN));
     const snap = await getDocs(q);

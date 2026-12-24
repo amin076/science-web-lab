@@ -1122,7 +1122,7 @@ export function renderAmbientPattern(ctx, width, height, timeSeconds, settings) 
     pattern: settings.pattern || "kaleidoscope",
     symmetry: clamp(settings.symmetry || 8, 3, 24),
     intensity: clamp(settings.intensity || 1, 0, 2),
-    bloom: clamp(settings.bloom || 1, 0, 3),
+    bloom: clamp(settings.bloom ?? 1, 0, 3),
     depth: clamp(settings.depth || 1, 0, 2),
     complexity: clamp(settings.complexity || 0.7, 0, 1),
     rotation: clamp(settings.rotation || 0.4, -2, 2),

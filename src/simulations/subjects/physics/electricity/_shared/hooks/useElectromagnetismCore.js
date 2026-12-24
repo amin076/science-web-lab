@@ -1,4 +1,5 @@
 // src/simulations/subjects/physics/electricity/_shared/hooks/useElectromagnetismCore.js
+import { measureCoulomb } from "../measureCoulomb.js";
 import { useState, useCallback, useMemo, useRef, useEffect } from "react";
 
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
@@ -81,33 +82,34 @@ export function useElectromagnetismCore(options = {}) {
       const r = Math.max(dist, minR);
 
       // Collision Detection
-      if (stopOnCollision && dist <= sphereRadius * 2) {
+      if (dist < minR || (stopOnCollision && dist <= sphereRadius * 2)) {
         stop();
         return;
       }
 
-      // Force magnitude (scaled)
-      const qProd = safeNumber(q1 * q2, 0);
-      const forceMag = safeNumber((k * Math.abs(qProd)) / (r * r), 0);
+      // Illustrative motion uses the same force, scaled for visibility.
+      const interaction = measureCoulomb(q1, q2, dist, k, minR);
+      const forceMag = interaction.magnitude;
 
       const nx = dx / r;
       const ny = dy / r;
       const nz = dz / r;
 
-      const dirFactor = qProd > 0 ? -1 : 1; // repulsive if same sign
+      const dirFactor = interaction.direction === "repulsive" ? -1 : 1; // repulsive if same sign
 
       const fx = forceMag * nx * dirFactor;
       const fy = forceMag * ny * dirFactor;
       const fz = forceMag * nz * dirFactor;
 
-      // Euler Integration (damped)
-      v1.x = safeNumber((v1.x + fx * dt) * damping, 0);
-      v1.y = safeNumber((v1.y + fy * dt) * damping, 0);
-      v1.z = safeNumber((v1.z + fz * dt) * damping, 0);
+      // Preserve the previous 60 Hz damping rate at other frame rates.
+      const retention = damping ** (dt * 60);
+      v1.x = safeNumber((v1.x + fx * dt) * retention, 0);
+      v1.y = safeNumber((v1.y + fy * dt) * retention, 0);
+      v1.z = safeNumber((v1.z + fz * dt) * retention, 0);
 
-      v2.x = safeNumber((v2.x - fx * dt) * damping, 0);
-      v2.y = safeNumber((v2.y - fy * dt) * damping, 0);
-      v2.z = safeNumber((v2.z - fz * dt) * damping, 0);
+      v2.x = safeNumber((v2.x - fx * dt) * retention, 0);
+      v2.y = safeNumber((v2.y - fy * dt) * retention, 0);
+      v2.z = safeNumber((v2.z - fz * dt) * retention, 0);
 
       p1.x = safeNumber(p1.x + v1.x * dt, p1.x);
       p1.y = safeNumber(p1.y + v1.y * dt, p1.y);
@@ -128,6 +130,7 @@ export function useElectromagnetismCore(options = {}) {
 
   useEffect(() => {
     if (isSimulating) {
+      lastTimeRef.current = null;
       requestRef.current = requestAnimationFrame(updatePhysics);
     } else if (requestRef.current) {
       cancelAnimationFrame(requestRef.current);
@@ -149,17 +152,7 @@ export function useElectromagnetismCore(options = {}) {
     const dz = pos2.z - pos1.z;
     const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
-    const r = Math.max(dist, minR);
-    const qProd = safeNumber(q1 * q2, 0);
-    const forceMagnitude = safeNumber((k * Math.abs(qProd)) / (r * r), 0);
-
-    return {
-      distance: dist,
-      force: {
-        magnitude: forceMagnitude,
-        direction: qProd > 0 ? "repulsive" : "attractive",
-      },
-    };
+    return { distance: dist, force: measureCoulomb(q1, q2, dist, k, minR) };
   }, [pos1, pos2, q1, q2, k, minR]);
 
   // Helpers (lock when simulating)

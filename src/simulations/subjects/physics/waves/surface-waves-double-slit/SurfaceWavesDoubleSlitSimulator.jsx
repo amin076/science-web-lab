@@ -11,6 +11,7 @@ import {
   zeroInsideObstacles,
   injectPulse,
   stepWave,
+  slitGeometry,
   buildDampingMap,
 } from "./surfaceWaves.physics";
 import { renderWaveToImageData } from "./waveRender";
@@ -42,12 +43,16 @@ export default function SurfaceWavesDoubleSlit() {
   const [barrierEnabled, setBarrierEnabled] = useState(initialMcp.values.barrierEnabled);
   const [barrierX01, setBarrierX01] = useState(initialMcp.values.barrierX01);
   const [barrierThickness, setBarrierThickness] = useState(initialMcp.values.barrierThickness);
-  const [slitGap, setSlitGap] = useState(initialMcp.values.slitGap);
-  const [slitWidth, setSlitWidth] = useState(initialMcp.values.slitWidth);
+  const initialSlits = slitGeometry(SIM_H, initialMcp.values.slitGap, initialMcp.values.slitWidth);
+  const [slitGap, setSlitGap] = useState(initialSlits.offset);
+  const [slitWidth, setSlitWidth] = useState(initialSlits.radius);
+  const [adjusted, setAdjusted] = useState(initialSlits.adjusted);
+  const slits = slitGeometry(SIM_H, slitGap, slitWidth);
 
   const agentLiveRef = useRef({});
   agentLiveRef.current = { running: isSimulating, sourceMode, amplitude, frequency, waveSpeed,
-    damping, barrierEnabled, barrierX01, barrierThickness, slitGap, slitWidth };
+    damping, barrierEnabled, barrierX01, barrierThickness, slitGap, slitWidth,
+    separationCells: slits.separationCells, widthCells: slits.widthCells, adjusted };
   const agentSettersRef = useRef({});
   agentSettersRef.current = { sourceMode: setSourceMode, amplitude: setAmplitude,
     frequency: setFrequency, waveSpeed: setWaveSpeed, damping: setDamping,
@@ -64,9 +69,9 @@ export default function SurfaceWavesDoubleSlit() {
       damping: { type: "number", minimum: 0, maximum: 0.1 },
       barrierEnabled: { type: "boolean" },
       barrierX01: { type: "number", minimum: 0.1, maximum: 0.9 },
-      barrierThickness: { type: "number", minimum: 1, maximum: 10 },
-      slitGap: { type: "number", minimum: 10, maximum: 100 },
-      slitWidth: { type: "number", minimum: 2, maximum: 40 },
+      barrierThickness: { type: "integer", minimum: 1, maximum: 10 },
+      slitGap: { type: "integer", minimum: 10, maximum: 100 },
+      slitWidth: { type: "integer", minimum: 2, maximum: 40 },
     };
     const empty = { type: "object", properties: {}, additionalProperties: false };
     const tools = [
@@ -81,19 +86,27 @@ export default function SurfaceWavesDoubleSlit() {
       },
       {
         name: "esbiko_ripple_configure",
-        description: "Set ripple tank wave source and double-slit controls using the same state as the UI.",
+        description: "Set ripple tank controls. slitGap is each centre offset, slitWidth the half-width in cells. Actual width is 2*slitWidth+1. Use integer cell counts that keep both openings separate and inside the grid.",
         inputSchema: { type: "object", properties: rules, additionalProperties: false },
         execute: createSafeToolExecutor("ripple_configure", async (values) => {
           if (!values || typeof values !== "object" || Array.isArray(values)) throw new Error("Expected ripple tank configuration object.");
           for (const [key, value] of Object.entries(values)) {
             const rule = rules[key];
-            if (!rule || typeof value !== rule.type || (rule.enum && !rule.enum.includes(value)) ||
+            if (!rule || (rule.type === "integer"
+                ? !Number.isInteger(value) || value < rule.minimum || value > rule.maximum
+                : typeof value !== rule.type) || (rule.enum && !rule.enum.includes(value)) ||
                 (rule.type === "number" && (!Number.isFinite(value) || value < rule.minimum || value > rule.maximum))) {
               throw new Error("Invalid ripple parameter: " + key);
             }
           }
+          const next = { ...agentLiveRef.current, ...values };
+          const geometry = slitGeometry(SIM_H, next.slitGap, next.slitWidth);
+          if (geometry.adjusted || !Number.isInteger(next.barrierThickness))
+            throw new Error("Use integer cells. Maximum slitWidth for this gap: " + Math.min(40, geometry.maxRadius));
           for (const [key,value] of Object.entries(values)) agentSettersRef.current[key](value);
-          agentLiveRef.current = { ...agentLiveRef.current, ...values };
+          setAdjusted(false);
+          agentLiveRef.current = { ...next, adjusted: false,
+            widthCells: geometry.widthCells, separationCells: geometry.separationCells };
           return { accepted: values };
         }),
       },
@@ -206,7 +219,8 @@ export default function SurfaceWavesDoubleSlit() {
     const offCtx = off.getContext("2d", { alpha: false });
 
     const now = performance.now();
-    const dt = Math.min((now - (lastRef.current || now)) / 1000, 0.05);
+    // Ignore background time. Limit catch-up to avoid freezing on resume.
+    const dt = Math.min((now - (lastRef.current || now)) / 1000, 0.25);
     lastRef.current = now;
 
     if (isSimulating) {
@@ -236,15 +250,19 @@ export default function SurfaceWavesDoubleSlit() {
     const st = stateRef.current;
     if (!canvas || !st) return;
     const rect = canvas.getBoundingClientRect();
-    const x = Math.floor(((e.clientX - rect.left) / rect.width) * SIM_W);
-    const y = Math.floor(((e.clientY - rect.top) / rect.height) * SIM_H);
+    // object-contain centers the image. Ignore taps in its letterbox margins.
+    const scale = Math.min(rect.width / SIM_W, rect.height / SIM_H);
+    if (!scale) return;
+    const x = Math.floor((e.clientX - rect.left - (rect.width - SIM_W * scale) / 2) / scale);
+    const y = Math.floor((e.clientY - rect.top - (rect.height - SIM_H * scale) / 2) / scale);
+    if (x < 0 || x >= SIM_W || y < 0 || y >= SIM_H) return;
     injectPulse(st, x, y, amplitude * 5, 8);
   };
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-black text-white">
-      {/* Simulation Viewport (Fills remaining space) */}
-      <div className="relative flex-1 bg-[#050505] shadow-inner">
+    <div className="flex h-full w-full flex-col overflow-y-auto bg-black text-white md:flex-row md:overflow-hidden">
+      {/* Stack the tank above its controls on narrow screens. */}
+      <div className="relative aspect-[5/3] w-full min-w-0 flex-none bg-[#050505] shadow-inner md:aspect-auto md:w-auto md:flex-1">
         <canvas
           ref={canvasRef}
           width={800}
@@ -261,8 +279,7 @@ export default function SurfaceWavesDoubleSlit() {
         </div>
       </div>
 
-      {/* Side Panel (Fixed Width) */}
-      <div className="w-[320px] border-l border-white/10">
+      <div className="min-h-[340px] w-full flex-1 border-t border-white/10 md:min-h-0 md:w-[320px] md:flex-none md:border-l md:border-t-0">
         <SurfaceWavesControlPanel
           // Pass playback props
           isSimulating={isSimulating}
@@ -286,9 +303,16 @@ export default function SurfaceWavesDoubleSlit() {
           barrierThickness={barrierThickness}
           setBarrierThickness={setBarrierThickness}
           slitGap={slitGap}
-          setSlitGap={setSlitGap}
+          setSlitGap={gap => {
+            const next = slitGeometry(SIM_H, gap, slitWidth);
+            setSlitGap(next.offset);
+            setSlitWidth(next.radius);
+            setAdjusted(next.adjusted);
+          }}
           slitWidth={slitWidth}
-          setSlitWidth={setSlitWidth}
+          setSlitWidth={size => { setSlitWidth(size); setAdjusted(false); }}
+          slits={slits}
+          adjusted={adjusted}
         />
       </div>
     </div>

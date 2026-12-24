@@ -108,6 +108,8 @@ const AccordionItem = ({ data, isOpen, onClick }) => {
 };
 
 export function SimulationHUD() {
+  const [expanded, setExpanded] = useState(false);
+  const panelId = React.useId();
   const [activeId, setActiveId] = useState("general");
   const toggle = (id) => setActiveId(activeId === id ? null : id);
 
@@ -115,30 +117,26 @@ export function SimulationHUD() {
     <>
       <style>{scrollbarStyles}</style>
 
-      <div className="absolute top-24 left-5 w-80 z-30 flex flex-col gap-4">
-        <GlassCard className="p-4 flex items-center justify-between bg-[#0b1224]">
-          <div>
-            <h1 className="text-base font-black text-white tracking-wider flex items-center gap-2">
-              <Activity size={16} className="text-[#4ECDC4]" />
-              PLANETARY DATA
-            </h1>
-            <div className="text-[10px] text-gray-400 font-mono mt-1">
-              EARTH-SYS-01 // LIVE
-            </div>
-          </div>
-          <div className="w-2 h-2 rounded-full bg-[#4ECDC4] animate-pulse shadow-[0_0_10px_#4ECDC4]" />
-        </GlassCard>
-
-        <GlassCard className="max-h-[60vh] overflow-y-auto custom-scrollbar">
-          {HUD_DATA.map((item) => (
-            <AccordionItem
-              key={item.id}
-              data={item}
-              isOpen={activeId === item.id}
-              onClick={() => toggle(item.id)}
-            />
-          ))}
-        </GlassCard>
+      <div className="absolute top-3 right-3 z-30 flex max-h-[calc(100%-1.5rem)] max-w-[calc(100%-1.5rem)] flex-col items-end gap-2">
+        <button type="button" aria-expanded={expanded} aria-controls={panelId}
+          onClick={() => setExpanded(value => !value)}
+          className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-slate-950/90 px-3 text-sm font-bold text-white">
+          <Activity size={16} aria-hidden="true" className="text-[#4ECDC4]" />
+          Planetary data
+          {expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+        </button>
+        <div id={panelId} hidden={!expanded} className="w-80 max-w-full min-h-0 overflow-y-auto custom-scrollbar rounded-xl">
+          <GlassCard>
+            {HUD_DATA.map((item) => (
+              <AccordionItem
+                key={item.id}
+                data={item}
+                isOpen={activeId === item.id}
+                onClick={() => toggle(item.id)}
+              />
+            ))}
+          </GlassCard>
+        </div>
       </div>
     </>
   );

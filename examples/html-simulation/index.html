@@ -35,6 +35,7 @@ section h3{font-size:.9rem;color:#a5d9ec;margin:2px 0 8px}
 footer{padding:0 14px 16px;color:#9bbad0;font-size:.8rem}
 @media(max-width:850px){.layout{display:flex;flex-direction:column;padding:8px}.panel{padding:14px}.canvas-wrap{height:clamp(300px,53dvh,540px)}}
 @media(max-width:420px){.telemetry{grid-template-columns:repeat(2,minmax(0,1fr))}.canvas-wrap{height:min(50dvh,420px);min-height:290px}}
+#lab-area :where(textarea,input){max-width:100%;min-width:0} #lab-area>*{margin-block:8px} #lab-area summary{cursor:pointer}
 </style>
 </head>
 <body>
@@ -70,6 +71,21 @@ footer{padding:0 14px 16px;color:#9bbad0;font-size:.8rem}
      <button type="button" data-agent-action="fitCamera" id="fit">Fit camera</button>
     </div>
    </section>
+   <details id="lab-area">
+    <summary>Lab guide and local notebook</summary>
+    <p id="lab-task"></p>
+    <label>Prediction<textarea id="lab-predict" dir="auto" maxlength="2000"></textarea></label>
+    <label>Independent 2D check · angle (°)<input id="lab-angle" type="range"></label>
+    <output for="lab-angle" id="lab-value"></output>
+    <details><summary>Range at each sample</summary><table><thead><tr><th>Angle</th><th>Range</th></tr></thead><tbody id="lab-samples"></tbody></table></details>
+    <div class="actions"><button id="lab-save" type="button">Save check</button><button id="lab-live" type="button">Read live state</button></div>
+    <p id="lab-transfer"></p>
+    <label>Explanation<textarea id="lab-explain" dir="auto" maxlength="2000"></textarea></label>
+    <p>Export before leaving. JSON keeps the notebook. CSV contains the observation rows.</p>
+    <div class="actions"><button type="button" id="lab-json">Save JSON</button><button type="button" id="lab-csv">Save CSV</button></div>
+    <label>Open a notebook<input type="file" accept=".json" id="lab-import"></label>
+    <p role="status" id="lab-notice"></p>
+   </details>
    <section>
     <h3>Video capture (silent WebM)</h3>
     <div class="actions">

@@ -1,0 +1,55 @@
+{
+  "browser": "141.0.7390.37",
+  "baseline": true,
+  "rounds": 1,
+  "cases": [
+    {
+      "id": "astronomy.space.solar-system",
+      "trial": 1,
+      "pass": true,
+      "errors": [],
+      "localFailures": [],
+      "events": [
+        {
+          "startMs": 2263.899999999907,
+          "done": true,
+          "durationMs": 0.6000000000931323,
+          "result": {
+            "ok": false,
+            "action": "control_solar_system_camera",
+            "error": {
+              "code": "TOOL_EXECUTION_FAILED",
+              "message": "Camera controller is not ready"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "astronomy.space.solar-system-v2",
+      "trial": 1,
+      "pass": true,
+      "errors": [],
+      "localFailures": [],
+      "events": [
+        {
+          "startMs": 1689.1999999999534,
+          "done": true,
+          "durationMs": 0.5,
+          "result": {
+            "ok": false,
+            "action": "control_solar_system_camera",
+            "error": {
+              "code": "TOOL_EXECUTION_FAILED",
+              "message": "Camera controller is not ready"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "asyncPredicateProbe": {
+    "value": false,
+    "attempts": 1
+  }
+}

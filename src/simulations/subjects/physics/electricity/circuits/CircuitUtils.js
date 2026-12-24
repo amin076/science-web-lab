@@ -693,7 +693,7 @@ export class CircuitEngine {
 
         // --- Sources (modeled as Thevenin -> Norton through INTERNAL_RESISTANCE_OHMS) ---
         if (comp.type === COMPONENT_TYPES.BATTERY) {
-          const V = comp.props.voltage || 9;
+          const V = comp.props.voltage ?? 9;
           g = 1 / INTERNAL_RESISTANCE_OHMS;
           stampG(n1, n2, g);
           // Norton equivalent current source: Is = V/R from n1 -> n2
@@ -703,8 +703,8 @@ export class CircuitEngine {
 
         if (comp.type === COMPONENT_TYPES.AC_SOURCE) {
           const V =
-            (comp.props.voltage || 10) *
-            Math.sin(2 * Math.PI * (comp.props.frequency || 1) * timeSec);
+            (comp.props.voltage ?? 10) *
+            Math.sin(2 * Math.PI * (comp.props.frequency ?? 1) * timeSec);
           g = 1 / INTERNAL_RESISTANCE_OHMS;
           stampG(n1, n2, g);
           injectBetween(n1, n2, V * g);
@@ -792,18 +792,20 @@ export class CircuitEngine {
       const vR = getV(r2);
       const vDrop = vL - vR;
 
+      // Positive current goes left to right, vDrop = vLeft - vRight.
+      // Norton source injects +V/R into the right node, in parallel with 1/R.
       let curr = 0;
 
       if (c.type === COMPONENT_TYPES.RESISTOR) {
         curr = vDrop / (c.props.resistance || 1000);
       } else if (c.type === COMPONENT_TYPES.BATTERY) {
-        const V = c.props.voltage || 9;
-        curr = (V - vDrop) / INTERNAL_RESISTANCE_OHMS; // approx branch current
+        const V = c.props.voltage ?? 9;
+        curr = (V + vDrop) / INTERNAL_RESISTANCE_OHMS; // approx branch current
       } else if (c.type === COMPONENT_TYPES.AC_SOURCE) {
         const V =
-          (c.props.voltage || 10) *
-          Math.sin(2 * Math.PI * (c.props.frequency || 1) * timeSec);
-        curr = (V - vDrop) / INTERNAL_RESISTANCE_OHMS;
+          (c.props.voltage ?? 10) *
+          Math.sin(2 * Math.PI * (c.props.frequency ?? 1) * timeSec);
+        curr = (V + vDrop) / INTERNAL_RESISTANCE_OHMS;
       } else if (
         c.type === COMPONENT_TYPES.DIODE ||
         c.type === COMPONENT_TYPES.LED

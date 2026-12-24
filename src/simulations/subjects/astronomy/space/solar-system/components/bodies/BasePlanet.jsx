@@ -61,7 +61,10 @@ export default function BasePlanet({
       return;
     }
 
-    const phase=sessionClock?sessionClock.current.phaseSeconds:clock.getElapsedTime()*speed;
+    // Only the decorative home-page scene runs outside the lab's shared clock.
+    const phase = sessionClock
+      ? sessionClock.current.phaseSeconds
+      : clock.getElapsedTime() * speed * 0.1;
     const [x,,z]=solarPlanetPosition(data,phase,sessionClock?.epochDays);
 
     groupRef.current.position.set(x, 0, z);
@@ -97,6 +100,10 @@ export default function BasePlanet({
     if (spinRef.current) {
       const rotationPeriod = data.rotation || 1;
       if(sessionClock?.v2)spinRef.current.rotation.y=(sessionClock.epochDays+phase)*2*Math.PI/rotationPeriod;
+      else if (sessionClock) {
+        // A tilt over 90° already reverses the axial direction.
+        spinRef.current.rotation.y = -phase * 2 * Math.PI / Math.abs(rotationPeriod);
+      }
       else spinRef.current.rotation.y += 0.01 * (1 / rotationPeriod) * speed;
     }
   });

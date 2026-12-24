@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect } from "react";
 import { createSafeToolExecutor, registerWebMcpTools, getDocumentModelContext } from "@/webmcp/registerWebMcpTools.js";
 import { readEmbeddedMcpParameters } from "@/platform/agent";
 import { COMPONENT_TYPES, DEFAULT_VALUES, generateId } from "../CircuitUtils";
+import {freePosition} from "./freePosition.js";
 import CircuitHeader from "./CircuitHeader";
 import Sidebar from "./Sidebar/Sidebar";
 import PropertiesPanel from "./properties/PropertiesPanel";
@@ -15,6 +16,7 @@ import { useCircuitRenderer } from "./hooks/useCircuitRenderer";
 
 export default function CircuitSimulatorPage() {
   const [state, dispatch] = useCircuitReducer();
+  const [placementNotice,notifyPlacement]=useState("");
   const canvasRef = useRef(null);
   const initialMcpRef=useRef(null);
   if(!initialMcpRef.current)initialMcpRef.current=readEmbeddedMcpParameters("physics.electricity.circuits",{});
@@ -91,7 +93,9 @@ export default function CircuitSimulatorPage() {
          if(x!==undefined && (!Number.isFinite(x)||x<0||x>width))throw Error("Invalid x coordinate");
          if(y!==undefined && (!Number.isFinite(y)||y<0||y>height))throw Error("Invalid y coordinate");
          const id=generateId();
-         const comp={id,type:componentType,x:x??width/2,y:y??height/2,rotation:0,props:{...DEFAULT_VALUES[componentType]}};
+         const position=freePosition(latestRef.current.components,width,height,x,y);
+         if(!position)throw Error("No free position. Move a part or specify coordinates.");
+         const comp={id,type:componentType,...position,rotation:0,props:{...DEFAULT_VALUES[componentType]}};
          dispatch({type:"ADD_COMPONENT",compType:componentType,x:comp.x,y:comp.y,id});
          return {id,componentType,x:comp.x,y:comp.y};
        })},
@@ -248,10 +252,13 @@ export default function CircuitSimulatorPage() {
     // canvas.width/height are device pixels after DPR scaling.
     // Use DOMRect (CSS pixels) for placing components visually.
     const rect = canvas?.getBoundingClientRect();
-    const cx = rect ? rect.width / 2 : 400;
-    const cy = rect ? rect.height / 2 : 300;
-
-    dispatch({ type: "ADD_COMPONENT", compType, x: cx, y: cy });
+    const position=freePosition(state.components,rect?.width||800,rect?.height||600);
+    if(!position){
+      notifyPlacement("No free position. Move a part or enlarge the workspace.");
+      return;
+    }
+    notifyPlacement("");
+    dispatch({type:"ADD_COMPONENT",compType,...position});
   };
 
   const handleReset = () => {
@@ -266,6 +273,8 @@ export default function CircuitSimulatorPage() {
 
   return (
     <div className="circuit-root relative flex flex-col w-full h-full min-w-0 bg-[#1a1a2e] text-white font-sans overflow-y-auto xl:overflow-hidden">
+      {placementNotice && <button type="button" role="status" onClick={()=>notifyPlacement("")}
+        style={{position:"absolute",zIndex:30,top:10,right:10,background:"#173950",color:"white",padding:10}}>{placementNotice} ×</button>}
       <CircuitHeader />
 
       {state.lab && (

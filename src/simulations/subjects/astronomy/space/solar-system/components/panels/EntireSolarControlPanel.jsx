@@ -126,8 +126,9 @@ const EntireSolarControlPanel = ({
           </div>
 
           <p className="text-xs leading-relaxed text-gray-400">
-            Normal speed means one simulation day passes every real second.
-            Earth completes one orbit in about 6 minutes.
+            At normal speed, one second of playback advances one model day.
+            Earth completes one orbit in about six minutes. All planets start at
+            perihelion on model day zero. Positions are illustrative, even at realistic scale.
           </p>
         </div>
       </CollapsibleSection>

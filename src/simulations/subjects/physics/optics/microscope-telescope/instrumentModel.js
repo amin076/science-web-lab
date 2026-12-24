@@ -27,20 +27,34 @@ export function configureInstrument(current, patch) {
   return { ...current, ...(patch.mode && patch.mode !== current.mode ? instrumentPresets[patch.mode] : {}), ...patch };
 }
 export function sampleInstrument(p) {
-  return compoundInstrument({ mode: p.mode, objectiveFocal: p.objectiveFocal / 1000, eyepieceFocal: p.eyepieceFocal / 1000,
+  const state = compoundInstrument({ mode: p.mode, objectiveFocal: p.objectiveFocal / 1000, eyepieceFocal: p.eyepieceFocal / 1000,
     separation: p.separation / 1000, objectDistance: p.objectDistance / 1000, apertureRadius: p.apertureRadius / 1000, fieldAngle: p.fieldAngle * Math.PI / 180 });
+  const target = state.idealSeparation === null ? null : state.idealSeparation * 1000;
+  const { minimum, maximum } = instrumentParameters.separation;
+  // Allow a roundoff-sized discrepancy at the mm to m conversion boundary.
+  const focusTargetMm = target !== null && target >= minimum - 1e-9 && target <= maximum + 1e-9
+    ? Math.min(maximum, Math.max(minimum, target)) : null;
+  return { ...state, focusTargetMm };
 }
 export function focusInstrument(p) {
-  const ideal = sampleInstrument(p).idealSeparation;
-  if (ideal === null || ideal * 1000 < 10 || ideal * 1000 > 1600) throw new RangeError('Choose an object beyond the objective focus and an achievable tube length.');
-  return configureInstrument(p, { separation: ideal * 1000 });
+  const { focusTargetMm } = sampleInstrument(p);
+  if (focusTargetMm === null) throw new RangeError('Choose an object beyond the objective focus and an achievable tube length.');
+  return configureInstrument(p, { separation: focusTargetMm });
 }
 export function focusCurve(p) {
-  const ideal = sampleInstrument(p).idealSeparation;
-  const center = ideal === null ? p.separation : ideal * 1000;
+  const { idealSeparation, focusTargetMm } = sampleInstrument(p);
+  const { minimum, maximum } = instrumentParameters.separation;
+  const center = idealSeparation === null ? p.separation : idealSeparation * 1000;
   const half = Math.max(5, p.eyepieceFocal);
+  // Translate the entire window at the hardware limits. Clipping each point
+  // independently can produce 41 copies of the same end position.
+  const left = Math.max(minimum, Math.min(maximum - 2 * half, center - half));
+  const step = 2 * half / 40;
+  // Keep the actual minimum as a data point even when the window has shifted.
+  const focusIndex = focusTargetMm === null ? -1 : Math.round((focusTargetMm - left) / step);
   return Array.from({ length: 41 }, (_, i) => {
-    const separation = Math.max(10, Math.min(1600, center + (i / 20 - 1) * half));
-    return { separation: +separation.toFixed(2), spread: sampleInstrument({ ...p, separation }).exitAngularSpread * 1000 };
+    const separation = i === focusIndex ? focusTargetMm : Math.min(maximum, left + i * step);
+    const spread = sampleInstrument({ ...p, separation }).exitAngularSpread * 1000;
+    return { separation, spread };
   });
 }

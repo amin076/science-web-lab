@@ -1,6 +1,7 @@
 // src/components/SolarSystem/SunRotationAxis.jsx
 import React from "react";
-import { Line, Text } from "@react-three/drei";
+import { Line } from "@react-three/drei";
+import Text from "@/platform/rendering/LocalLabel.jsx";
 
 export default function SunRotationAxis({ sunRadius = 2 }) {
   // خورشید زاویه انحراف خیلی کمی داره (~7.25 درجه)

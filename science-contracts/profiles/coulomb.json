@@ -1,0 +1,310 @@
+{
+  "contractVersion": "esbiko.science.v1",
+  "status": "proposal",
+  "id": "physics.electricity.coulomb-law-3d",
+  "modelVersion": "1.0.0",
+  "subject": "الکتریسیته",
+  "levels": [
+    "school",
+    "university"
+  ],
+  "prerequisites": [
+    "بردار مکان",
+    "بار الکتریکی"
+  ],
+  "question": "با دو برابر شدن فاصله، اندازهٔ نیرو چقدر می‌شود؟",
+  "sources": [
+    {
+      "url": "https://openstax.org/books/university-physics-volume-2/pages/5-3-coulombs-law",
+      "section": "5.3 • Coulomb’s law"
+    }
+  ],
+  "assets": [
+    {
+      "kind": "هندسهٔ تولیدشده با محاسبه",
+      "license": "بدون دارایی بیرونی در این نمونه"
+    }
+  ],
+  "model": {
+    "assumptions": [
+      "بارهای نقطه‌ای ثابت در خلأ",
+      "ثابت تقریب‌زدهٔ ۸٫۹۹ میلیارد نیوتن متر مربع بر مجذور کولن"
+    ],
+    "domain": "فاصله حداقل ۰٫۰۱ متر، بدون حرکت یا برخورد",
+    "method": "بردار نیروی بار اول روی دوم حاصل ضرب ثابت در دو بار و بردار مکان دوم منهای اول تقسیم بر مکعب فاصله",
+    "errors": "گردکردن ثابت و مختصات، حساسیت زیاد در فاصلهٔ کوچک",
+    "coordinates": "دستگاه راست‌گرد، راست، بالا و به‌سوی بیننده در نمای روبه‌رو",
+    "inputs": {
+      "q1": {
+        "label": "بار 1",
+        "kind": "number",
+        "unit": "uC",
+        "internalUnit": "C",
+        "scaleToInternal": 1e-06,
+        "offsetToInternal": 0,
+        "min": -10,
+        "max": 10,
+        "initial": 1
+      },
+      "q2": {
+        "label": "بار 2",
+        "kind": "number",
+        "unit": "uC",
+        "internalUnit": "C",
+        "scaleToInternal": 1e-06,
+        "offsetToInternal": 0,
+        "min": -10,
+        "max": 10,
+        "initial": -1
+      },
+      "x1": {
+        "label": "مؤلفهٔ افقی بار 1",
+        "kind": "number",
+        "unit": "m",
+        "internalUnit": "m",
+        "scaleToInternal": 1,
+        "offsetToInternal": 0,
+        "min": -8,
+        "max": 8,
+        "initial": 0
+      },
+      "y1": {
+        "label": "مؤلفهٔ قائم بار 1",
+        "kind": "number",
+        "unit": "m",
+        "internalUnit": "m",
+        "scaleToInternal": 1,
+        "offsetToInternal": 0,
+        "min": -5,
+        "max": 5,
+        "initial": 0
+      },
+      "z1": {
+        "label": "مؤلفهٔ عمق بار 1",
+        "kind": "number",
+        "unit": "m",
+        "internalUnit": "m",
+        "scaleToInternal": 1,
+        "offsetToInternal": 0,
+        "min": -8,
+        "max": 8,
+        "initial": 0
+      },
+      "x2": {
+        "label": "مؤلفهٔ افقی بار 2",
+        "kind": "number",
+        "unit": "m",
+        "internalUnit": "m",
+        "scaleToInternal": 1,
+        "offsetToInternal": 0,
+        "min": -8,
+        "max": 8,
+        "initial": 1
+      },
+      "y2": {
+        "label": "مؤلفهٔ قائم بار 2",
+        "kind": "number",
+        "unit": "m",
+        "internalUnit": "m",
+        "scaleToInternal": 1,
+        "offsetToInternal": 0,
+        "min": -5,
+        "max": 5,
+        "initial": 0
+      },
+      "z2": {
+        "label": "مؤلفهٔ عمق بار 2",
+        "kind": "number",
+        "unit": "m",
+        "internalUnit": "m",
+        "scaleToInternal": 1,
+        "offsetToInternal": 0,
+        "min": -8,
+        "max": 8,
+        "initial": 0
+      }
+    },
+    "outputs": {
+      "distance": {
+        "meaning": "فاصلهٔ مراکز",
+        "unit": "m",
+        "digits": 5,
+        "absTol": 1e-10
+      },
+      "magnitude": {
+        "meaning": "اندازهٔ نیروی وارد بر دوم",
+        "unit": "N",
+        "digits": 5,
+        "absTol": 1e-10
+      },
+      "fx": {
+        "meaning": "مؤلفهٔ افقی نیروی دوم",
+        "unit": "N",
+        "digits": 5,
+        "absTol": 1e-10
+      },
+      "fy": {
+        "meaning": "مؤلفهٔ قائم نیروی دوم",
+        "unit": "N",
+        "digits": 5,
+        "absTol": 1e-10
+      },
+      "fz": {
+        "meaning": "مؤلفهٔ عمقی نیروی دوم",
+        "unit": "N",
+        "digits": 5,
+        "absTol": 1e-10
+      }
+    },
+    "invalid": "reject-atomic"
+  },
+  "time": {
+    "kind": "static",
+    "stepSeconds": null,
+    "presentation": "پویانمایی نما اختیاری است و ساعت فیزیکی ندارد",
+    "wall": "diagnostics-only",
+    "onConfigure": "recompute",
+    "reset": "پارامتر پیش‌فرض، شناسهٔ اجرای تازه، تاریخچهٔ خالی و محاسبهٔ مجدد"
+  },
+  "view": {
+    "dim": "3D",
+    "scale": "یک واحد صحنه برابر یک متر، شعاع بار نمادین، بردارها با ضریب مشترک اعلام‌شده در هر مقایسه، نیروی صفر بدون پیکان",
+    "picking": "تقاطع پرتو با صفحهٔ انتخاب‌شده، ترتیب عمق و امکان انتخاب از فهرست",
+    "camera": {
+      "frame": "راست‌گرد، بالا در راستای محور دوم و فاصلهٔ برازش حداقل ۱ و حداکثر ۱۰۰ متر",
+      "target": "میانهٔ بارها",
+      "fovDeg": 45,
+      "near": 0.001,
+      "far": 250,
+      "occlusion": "برچسب پنهان با نشانهٔ انسداد و ردیف متناظر در جدول",
+      "follow": "ثابت یا تعقیب میانه با حفظ جهت",
+      "transition": "درون‌یابی کروی چرخش در ۲۵۰ میلی‌ثانیه، حالت کاهش حرکت آنی"
+    },
+    "fallback": "نمای دوبعدی روی صفحهٔ انتخابی همراه سه مؤلفهٔ عددی و هشدار تصویر فرافکنی‌شده",
+    "chart": "نیرو بر حسب معکوس مجذور فاصله برای بار ثابت، نقاط گسستهٔ ثبت‌شده",
+    "actions": [
+      "ثبت نقطه",
+      "دوبرابر کردن فاصله در دامنه",
+      "نمای روبه‌رو",
+      "بازنشانی دوربین"
+    ]
+  },
+  "evidence": {
+    "raw": "json",
+    "keys": [
+      "id",
+      "modelVersion",
+      "contractVersion",
+      "runId",
+      "revision",
+      "step",
+      "tSec",
+      "parameters",
+      "units",
+      "values"
+    ]
+  },
+  "lesson": {
+    "predict": "آیا نیرو نصف می‌شود؟",
+    "change": "فاصله را از یک به دو متر برسان",
+    "observe": "نسبت دو اندازه را بخوان",
+    "explain": "نسبت یک به چهار است و با تغییر علامت یک بار جهت نیرو وارونه می‌شود",
+    "transfer": "اگر فاصله و هر دو بار دو برابر شوند چه می‌شود؟",
+    "hints": [
+      "بارها را ثابت نگه دار",
+      "نسبت مجذور فاصله‌ها را حساب کن"
+    ],
+    "school": "تشخیص جهت و تغییر اندازه",
+    "university": "مقایسهٔ شیب خط با حاصل ضرب ثابت و قدرمطلق بارها"
+  },
+  "control": {
+    "required": [
+      "describe",
+      "configure",
+      "read",
+      "reset",
+      "cancel",
+      "restore",
+      "replay",
+      "export"
+    ],
+    "validation": "shared",
+    "restore": "همان نسخه، وضعیت عددی و تنظیمات اعتبارسنجی‌شده، شاخهٔ تازه، توقف نمایش و بازخوانی",
+    "cancel": "لغو محاسبهٔ در جریان و حفظ آخرین بازبینی تأییدشده"
+  },
+  "accessibility": {
+    "keyboard": "ترتیب تمرکز مطابق فرم، ورودی عددی هم‌ارز کشیدن، کلیدهای جهت و بازنشانی قابل دسترس",
+    "nonVisual": "جدول مؤلفه‌ها، فاصله و جهت جاذبه، دافعه یا بدون نیرو",
+    "motion": "توقف گذار خودکار، نمایش وضعیت نهایی و جدول",
+    "sound": "مسیر کامل بی‌صدا"
+  },
+  "recovery": "بازسازی نما از آخرین تصویر معتبر مدل، حفظ دادهٔ خام و ارائهٔ جایگزین در شکست دوم",
+  "cases": [
+    {
+      "patch": {},
+      "atStep": null,
+      "expect": {
+        "distance": 1,
+        "magnitude": 0.00899,
+        "fx": -0.00899,
+        "fy": 0,
+        "fz": 0
+      }
+    },
+    {
+      "patch": {
+        "x2": 2
+      },
+      "atStep": null,
+      "expect": {
+        "fx": -0.0022475
+      }
+    },
+    {
+      "patch": {
+        "q2": 1,
+        "x2": 0,
+        "z2": 1
+      },
+      "atStep": null,
+      "expect": {
+        "fz": 0.00899
+      }
+    },
+    {
+      "patch": {
+        "q1": 0
+      },
+      "atStep": null,
+      "expect": {
+        "magnitude": 0
+      }
+    },
+    {
+      "patch": {
+        "x2": 3,
+        "y2": 4
+      },
+      "atStep": null,
+      "expect": {
+        "distance": 5,
+        "magnitude": 0.0003596,
+        "fx": -0.00021576,
+        "fy": -0.00028768,
+        "fz": 0
+      }
+    },
+    {
+      "patch": {
+        "x1": -3,
+        "x2": 3
+      },
+      "atStep": null,
+      "expect": {
+        "distance": 6,
+        "magnitude": 0.0002497222222222222,
+        "fx": -0.0002497222222222222
+      }
+    }
+  ]
+}

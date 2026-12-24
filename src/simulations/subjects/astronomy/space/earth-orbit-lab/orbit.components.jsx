@@ -3,7 +3,8 @@
 import React, { useMemo, useRef, useEffect } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Html, Line as DreiLine, useGLTF } from "@react-three/drei";
+import { Html, Line as DreiLine } from "@react-three/drei";
+import { useLocalGLTF as useGLTF } from "@/platform/rendering/useLocalGLTF.js";
 import { toRenderUnits, R_EARTH_M } from "./orbit.physics";
 import { hasLineOfSight, elevationDeg } from "./orbit.visibility";
 import { TiangongVisual } from "./orbit.tiangong";

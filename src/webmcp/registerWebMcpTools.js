@@ -1,3 +1,4 @@
+import { attachReadings } from "../platform/lab/measurements.js";
 export const WEBMCP_REGISTRATION_STATUS = Object.freeze({
   UNSUPPORTED: "unsupported",
   REGISTERING: "registering",
@@ -14,6 +15,7 @@ export async function registerWebMcpTools({
   tools,
   signal,
 }) {
+  attachReadings(tools, signal);
   if (!modelContext || typeof modelContext.registerTool !== "function") {
     return {
       status: WEBMCP_REGISTRATION_STATUS.UNSUPPORTED,

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run sim:register && node scripts/generate-platform-catalog.cjs && npm run control:prepare && node scripts/test-visual-presentation.mjs && node scripts/test-regular-polygons.mjs && vite build",
+    "build": "npm run platform:catalog && npm run test:labs && node scripts/test-visual-presentation.mjs && node scripts/test-regular-polygons.mjs && vite build && node scripts/lab-standard/prepare.mjs --check",
     "lint": "eslint .",
     "preview": "vite preview",
     "gen": "plop --plopfile plopfile.cjs",
@@ -14,7 +14,11 @@
     "sim:pack": "plop --plopfile plopfile.cjs sim-pack",
     "pack:sim": "node scripts/pack-simulation-md.cjs",
     "pack:app": "node scripts/pack-app-json.cjs",
-    "platform:catalog": "npm run sim:register && node scripts/generate-platform-catalog.cjs && npm run control:prepare",
+    "platform:catalog": "npm run sim:register && node scripts/generate-platform-catalog.cjs && npm run control:prepare && node scripts/lab-standard/prepare.mjs",
+    "test:labs": "node scripts/lab-standard/test.mjs && node scripts/lab-standard/positions.mjs && node scripts/science-contracts/check.mjs --test && node scripts/science-contracts/private-test.mjs && node scripts/solar-readiness/check.mjs",
+    "lab:verify": "node scripts/lab-standard/prepare.mjs --check",
+    "lab:new": "node scripts/lab-standard/new.mjs",
+    "test:lab:browser": "node scripts/lab-standard/browser.mjs",
     "test:regular-polygons": "node scripts/test-regular-polygons.mjs",
     "test:visual-presentation": "node scripts/test-visual-presentation.mjs",
     "test:platform-api": "node scripts/test-platform-api.mjs",
@@ -23,6 +27,8 @@
     "test:simulation-agent": "node scripts/test-simulation-agent-contract.mjs",
     "test:gyroscope-responsive": "node scripts/test-gyroscope-responsive.mjs",
     "test:solar-system-complete": "node scripts/test-solar-system-complete.mjs",
+    "test:science": "node scripts/science-regression/run.mjs",
+    "test:science:browser": "node scripts/science-regression/browser.mjs",
     "test:esbiko-physics": "node scripts/test-esbiko-physics.mjs",
     "sim:register": "node scripts/generate-simulation-registrations.cjs",
     "test:html-standard": "node scripts/test-html-simulation-standard.mjs",
@@ -56,6 +62,7 @@
     "three": "^0.182.0"
   },
   "devDependencies": {
+    "ajv": "6.12.6",
     "@eslint/js": "^9.36.0",
     "@types/react": "^19.1.16",
     "@types/react-dom": "^19.1.9",

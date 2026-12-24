@@ -53,10 +53,9 @@ function buildChartData(history) {
   if (!Array.isArray(history) || history.length < 2) return [];
 
   const slice = history.slice(Math.max(0, history.length - MAX_POINTS));
-  const t0 = slice[0].t ?? 0; // engine stores seconds already
 
   return slice.map((d) => {
-    const t = (d.t ?? 0) - t0; // seconds window starting at 0
+    const t = d.t ?? 0; // Preserve physical time as the window slides.
     return {
       t,
       angleDeg: radToDeg(d.angle ?? 0),
@@ -159,28 +158,29 @@ const GraphPanel = forwardRef(({ onClose }, ref) => {
   // throttle updates
   const latestHistoryRef = useRef([]);
   const lastPaintRef = useRef(0);
-  const rafRef = useRef(0);
+  const paintTimer = useRef(0);
 
   useImperativeHandle(ref, () => ({
     update: (history) => {
       latestHistoryRef.current = history || [];
-      if (rafRef.current) return;
+      if (paintTimer.current) return;
 
-      rafRef.current = requestAnimationFrame(() => {
-        rafRef.current = 0;
+      const wait = Math.max(0, 80 - (performance.now() - lastPaintRef.current));
+      paintTimer.current = setTimeout(() => {
+        paintTimer.current = 0;
 
         const now = performance.now();
-        if (now - lastPaintRef.current < 80) return; // ~12fps
         lastPaintRef.current = now;
 
         setData(buildChartData(latestHistoryRef.current));
-      });
+      }, wait);
     },
   }));
 
   useEffect(() => {
     return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      clearTimeout(paintTimer.current);
+      paintTimer.current = 0;
     };
   }, []);
 

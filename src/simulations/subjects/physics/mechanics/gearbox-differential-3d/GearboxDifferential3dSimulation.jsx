@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import SimulationShell from "@/system/SimulationShell";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { OrbitControls, Html, Environment, Edges } from "@react-three/drei";
+import { OrbitControls, Html, Edges } from "@react-three/drei";
+import StudioLighting from "@/platform/rendering/StudioLighting.jsx";
 import * as THREE from "three";
 
 import Controls from "./Controls";
@@ -122,7 +123,7 @@ export default function GearboxDifferential3dSimulation() {
           gl={{ powerPreference: "high-performance", antialias: true }}
         >
           <color attach="background" args={["#050712"]} />
-          <Environment preset="city" />
+          <StudioLighting />
 
           <OrbitControls
             makeDefault

@@ -11,7 +11,7 @@ const mcp = readJson("mcp.json");
 const openai = plugin.extensions?.["com.openai"];
 
 assert.equal(plugin.name, "esbiko-science-lab");
-assert.equal(plugin.version, "1.0.0");
+assert.equal(plugin.version, "1.0.1");
 assert(openai?.interface, "Missing OpenAI interface metadata.");
 assert(openai?.review, "Missing OpenAI review metadata.");
 
@@ -52,7 +52,7 @@ for (const asset of [listing.logo, listing.composerIcon]) {
 const positives = openai.review.test_cases?.positive || [];
 const negatives = openai.review.test_cases?.negative || [];
 
-assert.equal(positives.length, 5, "Initial MCP review requires exactly 5 positive cases.");
+assert.equal(positives.length, 6, "Expected six versioned positive fixtures for 1.0.1.");
 assert.equal(negatives.length, 3, "Initial MCP review requires exactly 3 negative cases.");
 
 for (const testCase of positives) {

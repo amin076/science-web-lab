@@ -6,6 +6,10 @@ import MicroscopeSpecimens, { SPECIMENS, microscopeFieldWidthUm } from './Micros
 
 const ID = 'physics.optics.microscope';
 const DEFAULT = { focus: 0.5, zoom: 1, light: 1, specimen: 'leaf' };
+const readings = settings => {
+  const magnification = settings.zoom * 100;
+  return { simulationId: ID, ...settings, magnification, fieldWidthUm: microscopeFieldWidthUm(magnification) };
+};
 const limits = { focus: [0, 1], zoom: [1, 10], light: [0.2, 2] };
 const validate = (patch) => {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw Error('Expected microscope settings object');
@@ -33,10 +37,10 @@ export default function MicroscopeSimulation() {
     const next = { ...stateRef.current, ...patch };
     stateRef.current = next;
     setSettings(next);
-    return { simulationId: ID, ...next, magnification: Math.round(next.zoom * 100), fieldWidthUm: microscopeFieldWidthUm(next.zoom * 100) };
+    return readings(next);
   };
   const api = useRef(null);
-  api.current = { configure, getState: () => ({ simulationId: ID, ...stateRef.current, magnification: Math.round(stateRef.current.zoom * 100), fieldWidthUm: microscopeFieldWidthUm(stateRef.current.zoom * 100) }), reset: () => configure(DEFAULT) };
+  api.current = { configure, getState: () => readings(stateRef.current), reset: () => configure(DEFAULT) };
   useEffect(() => {
     const controller = new AbortController();
     const empty = { type: 'object', properties: {}, additionalProperties: false };
@@ -56,7 +60,8 @@ export default function MicroscopeSimulation() {
     });
     return () => controller.abort();
   }, []);
-  const magnification = Math.round(settings.zoom * 100);
+  const { magnification, fieldWidthUm } = readings(settings);
+  const magnificationLabel = Number(magnification.toFixed(2));
   const adjust = (key, value) => configure({ [key]: value });
   return <Box sx={{ width: '100%', minHeight: '100%', overflowY: 'auto', bgcolor: '#020617', color: '#e2e8f0', p: { xs: 1.5, md: 3 }, boxSizing: 'border-box' }}>
     <Stack spacing={2} sx={{ maxWidth: 1050, mx: 'auto' }}>
@@ -69,9 +74,9 @@ export default function MicroscopeSimulation() {
           <Select size="small" value={settings.specimen} onChange={event => adjust('specimen', event.target.value)} aria-label="Biological specimen" sx={{ color: 'white', '& .MuiSvgIcon-root': { color: 'white' } }}>
             {Object.entries(SPECIMENS).map(([key, data]) => <MenuItem key={key} value={key}>{data.name}</MenuItem>)}
           </Select>
-          <Chip label={`${magnification}× · field width ≈ ${microscopeFieldWidthUm(magnification).toFixed(0)} µm`} sx={{ color: '#cffafe' }} />
+          <Chip label={`${magnificationLabel}× · field diameter ≈ ${fieldWidthUm.toFixed(0)} µm`} sx={{ color: '#cffafe' }} />
           {[
-            ['zoom', 'Magnification', `${magnification}×`, 0.1],
+            ['zoom', 'Magnification', `${magnificationLabel}×`, 0.1],
             ['focus', 'Focus', settings.focus.toFixed(2), 0.01],
             ['light', 'Illumination', settings.light.toFixed(2), 0.05],
           ].map(([key, title, reading, step]) => <Box key={key}>

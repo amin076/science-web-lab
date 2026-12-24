@@ -1,20 +1,23 @@
 // src/components/features/entireSolar/PlanetLabel.jsx
-import React, { useState } from "react";
+import {queueLabel} from "@/platform/rendering/labelLayout.js";
+import React, { useState, useRef } from "react";
 import { Html } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import * as THREE from "three";
+
 
 export default function PlanetLabel({ name, radius, color = "white" }) {
   const [opacity, setOpacity] = useState(1);
   const [isVisible, setIsVisible] = useState(true);
 
-  useFrame(({ camera }) => {
+  const anchor=useRef(null);
+  useFrame(({ camera,gl }) => {
+    queueLabel(gl.domElement,anchor.current);
     // پیدا کردن موقعیت این لیبل در جهان
     // (چون لیبل فرزند سیاره است، موقعیتش نسبی است، اما ما فاصله واقعی تا دوربین را می‌خواهیم)
     // اینجا یک منطق ساده پیاده می‌کنیم:
 
     // محاسبه فاصله دوربین تا مرکز صحنه (خورشید) به عنوان معیار تقریبی زوم
-    const distToCenter = camera.position.distanceTo(new THREE.Vector3(0, 0, 0));
+    const distToCenter = camera.position.length();
 
     // 1. اگر خیلی دور شدیم (مثل اسکرین‌شاتی که فرستادی)، متن‌ها را محو کن
     // این عدد 800 را می‌توانی بر اساس حس خودت تغییر دهی
@@ -44,8 +47,9 @@ export default function PlanetLabel({ name, radius, color = "white" }) {
       }}
       zIndexRange={[100, 0]} // مدیریت لایه‌ها
     >
-      <div
+      <div ref={anchor} data-planet={name}
         style={{
+          position:"relative",visibility:"hidden",
           color: color,
           fontSize: "12px",
           fontFamily: "Arial, sans-serif",
@@ -59,6 +63,7 @@ export default function PlanetLabel({ name, radius, color = "white" }) {
           border: "1px solid rgba(255,255,255,0.1)",
         }}
       >
+        <span aria-hidden="true" style={{position:"absolute",left:"50%",top:"50%",height:"1px",background:"currentColor",opacity:0.48,transformOrigin:"left center"}}/>
         {name}
       </div>
     </Html>

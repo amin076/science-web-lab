@@ -2,6 +2,7 @@ import { readEmbeddedMcpParameters } from "@/platform/agent";
 import { createSafeToolExecutor, registerWebMcpTools, getDocumentModelContext } from "@/webmcp/registerWebMcpTools.js";
 ﻿import { useEffect, useMemo, useRef, useState } from "react";
 import { TimelineWorkspace } from "@/components/timeline";
+import "./timelineStages.css";
 import {
   evolutionSubjects,
   getEvolutionSubject,
@@ -91,19 +92,21 @@ export default function EvolutionOfLifeSimulation() {
     return ()=>controller.abort();
   },[]);
   return (
-    <TimelineWorkspace
-      title="Evolution of Life"
-      subtitle="Biology · Evolution timeline"
-      journeys={evolutionSubjects}
-      selectedJourneyId={selectedSubjectId}
-      onSelectJourney={handleSelectJourney}
-      stages={subjectTimeline}
-      currentIndex={currentIndex}
-      onChangeStage={handleStageChange}
-      isPlaying={isPlaying}
-      onTogglePlay={() => setIsPlaying((playing) => !playing)}
-      onReset={handleReset}
-      onBack={() => window.history.back()}
-    />
+    <div className="evolution-lesson">
+      <TimelineWorkspace
+        title="Evolution of Life"
+        subtitle="Biology · Evolution timeline"
+        journeys={evolutionSubjects}
+        selectedJourneyId={selectedSubjectId}
+        onSelectJourney={handleSelectJourney}
+        stages={subjectTimeline}
+        currentIndex={currentIndex}
+        onChangeStage={handleStageChange}
+        isPlaying={isPlaying}
+        onTogglePlay={() => setIsPlaying((playing) => !playing)}
+        onReset={handleReset}
+        onBack={() => window.history.back()}
+      />
+    </div>
   );
 }

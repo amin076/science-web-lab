@@ -9,6 +9,7 @@ import React, {
   useState,
   useCallback,
   useEffect,
+  useLayoutEffect,
 } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls, Stars, Html } from "@react-three/drei";
@@ -36,6 +37,8 @@ import TourHudPanel from "./components/panels/TourHudPanel";
 import SizeComparison3D from "./components/panels/SizeComparison3D";
 import SolarSystemControlPanel from "./components/panels/EntireSolarControlPanel";
 import SolarSystemVideoRecorder from "./components/video/SolarSystemVideoRecorder";
+import { registerLocalCamera } from "@/platform/agent/localCameraViews.js";
+import { createSolarCameraBridge } from "./adapter/solarCameraBridge.js";
 import { useSolarSystemWebMcp } from "./hooks/useSolarSystemWebMcp";
 
 // ✅ DATA
@@ -276,7 +279,7 @@ function VideoStudioControls({
 function ManualCameraController({
   focusTarget,
   focusRequestId,
-  cameraApiRef,
+  cameraBridge,
   remoteCamera,
   targets,
   scale,
@@ -289,6 +292,8 @@ function ManualCameraController({
   const fromTarget=useRef(new THREE.Vector3());
   const controlsRef = useRef(null);
   const cameraAdapterRef = useRef(null);
+  const boundCamera = useRef(null);
+  const detachCamera = useRef(null);
   const appliedRemoteCameraRef = useRef(null);
   const remoteCameraTweenRef = useRef(null);
   const tempTarget = useMemo(() => new THREE.Vector3(), []);
@@ -298,7 +303,6 @@ function ManualCameraController({
     () => new THREE.Vector3(1, 0.45, 1).normalize(),
     [],
   );
-  const desiredCameraPosition = useMemo(() => new THREE.Vector3(), []);
   const previousFocusKey = useRef(
     `${scaleMode}:${focusTarget}:${focusRequestId}`,
   );
@@ -341,13 +345,23 @@ function ManualCameraController({
     [focusOffset, scaleMode],
   );
 
-  useFrame(({ camera }, delta) => {
+  useFrame(({ camera, gl, invalidate }, delta) => {
     if (!controlsRef.current) return;
     if (isTouring) return;
     const controls = controlsRef.current;
-    if (!cameraAdapterRef.current) {
+    if (!cameraAdapterRef.current || (boundCamera.current && boundCamera.current !== camera)) {
+      detachCamera.current?.();
+      boundCamera.current = camera;
       cameraAdapterRef.current = createThreeOrbitCameraAdapter({camera, controls});
-      if (cameraApiRef) cameraApiRef.current = createCameraCommandController(cameraAdapterRef.current);
+      const live = () => controlsRef.current === controls &&
+        gl.domElement.isConnected && !gl.getContext().isContextLost();
+      const releaseTool = cameraBridge.attach(createCameraCommandController(cameraAdapterRef.current), live);
+      const releaseLocal = registerLocalCamera({
+        camera, controls, live, invalidate,
+        busy: () => focusTransitionRef.current > 0 ||
+          (remoteCameraTweenRef.current?.elapsedSeconds < remoteCameraTweenRef.current?.durationSeconds),
+      });
+      detachCamera.current = () => { releaseTool(); releaseLocal(); };
     }
 
     let targetIsReady = focusTarget === "sun" || focusTarget === "system";
@@ -372,7 +386,6 @@ function ManualCameraController({
     }
 
     const focusKey = `${scaleMode}:${focusTarget}:${focusRequestId}`;
-    let shouldSnapToFocus = false;
     if (previousFocusKey.current !== focusKey) {
       focusOffset.copy(camera.position).sub(controls.target);
       if (focusOffset.lengthSq() < 0.001) {
@@ -380,10 +393,15 @@ function ManualCameraController({
       }
       focusOffset.normalize();
       getFocusOffset(focusTarget);
-      focusTransitionRef.current = 2.2;
-      shouldSnapToFocus = !v2 && scaleMode === "realistic";
+      const reducedMotion = typeof window !== "undefined" &&
+        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      focusTransitionRef.current = reducedMotion ? 0 : 2.2;
       departure.current.copy(camera.position).sub(controls.target);
       fromTarget.current.copy(controls.target);
+      if (reducedMotion) {
+        controls.target.copy(tempTarget);
+        camera.position.copy(tempTarget).addScaledVector(focusOffset, getFocusDistance(focusTarget));
+      }
       previousFocusKey.current = focusKey;
       appliedRemoteCameraRef.current = null;
       remoteCameraTweenRef.current = null;
@@ -393,33 +411,19 @@ function ManualCameraController({
 
     const targetLerp = 1 - Math.exp(-5 * delta);
 
-    if (focusTransitionRef.current > 0.001) {
-      controls.target.copy(tempTarget);
-      desiredCameraPosition
-        .copy(tempTarget)
-        .addScaledVector(focusOffset, getFocusDistance(focusTarget));
-
-      if (v2) {
-        // Interpolate range logarithmically so the last few kilometres remain visible.
-        focusTransitionRef.current=Math.max(0,focusTransitionRef.current-delta);
-        const t=1-focusTransitionRef.current/2.2;
-        const u=t*t*(3-2*t);
-        controls.target.lerpVectors(fromTarget.current,tempTarget,u);
-        const start=Math.max(0.01,departure.current.length());
-        const range=start*Math.pow(getFocusDistance(focusTarget)/start,u);
-        camera.position.copy(departure.current).normalize().lerp(focusOffset,u)
-          .normalize().multiplyScalar(range).add(controls.target);
-      } else if (shouldSnapToFocus) {
-        camera.position.copy(desiredCameraPosition);
-        focusTransitionRef.current = 0;
-      } else {
-        const cameraLerp = 1 - Math.exp(-4.2 * delta);
-        camera.position.lerp(desiredCameraPosition, cameraLerp);
-        focusTransitionRef.current = Math.max(
-          0,
-          focusTransitionRef.current - delta,
-        );
-      }
+    if (focusTransitionRef.current > 0) {
+      // Both views interpolate the focal point and distance. Avoid a sharp
+      // cut for astronomical separations or after returning from a hidden tab.
+      const remaining = Math.max(0, focusTransitionRef.current - Math.min(delta, 0.1));
+      focusTransitionRef.current = remaining < 1e-8 ? 0 : remaining;
+      const t = 1 - focusTransitionRef.current / 2.2;
+      const u = t * t * (3 - 2 * t);
+      controls.target.lerpVectors(fromTarget.current, tempTarget, u);
+      const start = Math.max(0.01, departure.current.length());
+      const range = start * Math.pow(getFocusDistance(focusTarget) / start, u);
+      camera.position.copy(departure.current).normalize().lerp(focusOffset, u);
+      if (camera.position.lengthSq() < 1e-10) camera.position.copy(focusOffset);
+      camera.position.normalize().multiplyScalar(range).add(controls.target);
     } else {
       controls.target.lerp(tempTarget, targetLerp);
       targetDelta.copy(controls.target).sub(lastControlTarget);
@@ -459,13 +463,21 @@ function ManualCameraController({
   });
 
   const maxDist = scaleMode === "realistic" ? 50_000_000 : 50_000;
+  const bindControls = useCallback(controls => {
+    if (controlsRef.current === controls) return;
+    detachCamera.current?.();
+    detachCamera.current = null;
+    cameraAdapterRef.current = null;
+    boundCamera.current = null;
+    controlsRef.current = controls;
+  }, []);
   // Prevent large MCP zoom factors from placing the camera inside the focused planet.
   const minDist = Math.max(scaleMode === "realistic" ? 1.5 : 2,
     (scale?.[focusTarget]?.radius ?? 0) * 1.2);
 
   return (
     <OrbitControls
-      ref={controlsRef}
+      ref={bindControls}
       makeDefault
       enabled={!isTouring}
       enablePan
@@ -666,7 +678,7 @@ function SolarSystemSceneNonXR({
   scaleMode,
   focusTarget,
   focusRequestId,
-  cameraApiRef,
+  cameraBridge,
   remoteCamera,
   isTouring,
   setTourInfo,
@@ -691,7 +703,7 @@ function SolarSystemSceneNonXR({
       <ManualCameraController
         focusTarget={focusTarget}
         focusRequestId={focusRequestId}
-        cameraApiRef={cameraApiRef}
+        cameraBridge={cameraBridge}
         remoteCamera={remoteCamera}
         targets={planetPositions}
         scale={scale}
@@ -729,7 +741,7 @@ function SolarSystemSceneXR({
   scaleMode,
   focusTarget,
   focusRequestId,
-  cameraApiRef,
+  cameraBridge,
   remoteCamera,
   isTouring,
   setTourInfo,
@@ -856,7 +868,7 @@ function SolarSystemSceneXR({
         <ManualCameraController
           focusTarget={focusTarget}
           focusRequestId={focusRequestId}
-          cameraApiRef={cameraApiRef}
+          cameraBridge={cameraBridge}
           remoteCamera={remoteCamera}
           targets={planetPositions}
           scale={scale}
@@ -885,11 +897,16 @@ export default function SolarSystemSimulator({v2=false}) {
   const initialMcpRef = useRef(null);
   const initialVideoRequestRef = useRef(null);
   const threeCanvasRef = useRef(null);
-  const cameraApiRef = useRef(null);
+
   const remoteFocusKeyRef = useRef(null);
   const [remoteCamera, setRemoteCamera] = useState(null);
   const videoRecorderRef = useRef(null);
   const runtimeStateRef = useRef(null);
+  const [cameraBridge] = useState(() => createSolarCameraBridge({
+    available: has3D,
+    isTouring: () => runtimeStateRef.current?.isTouring,
+  }));
+  useLayoutEffect(() => cameraBridge.mount(), [cameraBridge]);
   const solarClock=useRef({elapsedSeconds:0,phaseSeconds:0});
 
   if (!initialMcpRef.current) {
@@ -938,6 +955,9 @@ export default function SolarSystemSimulator({v2=false}) {
     useState(false);
 
   const [isTouring, setIsTouring] = useState(false);
+  useLayoutEffect(() => {
+    if (isTouring) cameraBridge.onTourStart();
+  }, [cameraBridge, isTouring]);
 
   const [tourInfo, setTourInfo] = useState({
     phase: "APPROACH",
@@ -1060,10 +1080,11 @@ export default function SolarSystemSimulator({v2=false}) {
   const getSolarState = useCallback(
     () => ({
       ...runtimeStateRef.current,
+      cameraStatus: cameraBridge.status(),
       elapsedSeconds:solarClock.current.elapsedSeconds,phaseSeconds:solarClock.current.phaseSeconds,
       video: videoRecorderRef.current?.getStatus?.() || videoStatus,
     }),
-    [videoStatus],
+    [videoStatus, cameraBridge],
   );
 
   const applySolarParameters = useCallback(
@@ -1318,11 +1339,7 @@ export default function SolarSystemSimulator({v2=false}) {
 
   const webMcpStatus = useSolarSystemWebMcp({
     v2,
-    cameraCommand: (command) => {
-      if (!cameraApiRef.current) throw new Error("Camera controller is not ready");
-      if (runtimeStateRef.current?.isTouring) throw new Error("Stop cinematic tour before controlling camera");
-      return cameraApiRef.current(command);
-    },
+    cameraCommand: cameraBridge.execute,
     enabled: true,
     getState: getSolarState,
     configure: configureSolarSystem,
@@ -1446,7 +1463,7 @@ export default function SolarSystemSimulator({v2=false}) {
                 scaleMode={scaleMode}
                 focusTarget={focusTarget}
                 focusRequestId={focusRequestId}
-                cameraApiRef={cameraApiRef}
+                cameraBridge={cameraBridge}
                 remoteCamera={remoteCamera}
                 isTouring={isTouring}
                 setTourInfo={setTourInfo}
@@ -1467,7 +1484,7 @@ export default function SolarSystemSimulator({v2=false}) {
                   scaleMode={scaleMode}
                   focusTarget={focusTarget}
                   focusRequestId={focusRequestId}
-                  cameraApiRef={cameraApiRef}
+                  cameraBridge={cameraBridge}
                   remoteCamera={remoteCamera}
                   isTouring={isTouring}
                   setTourInfo={setTourInfo}
@@ -1495,19 +1512,15 @@ export default function SolarSystemSimulator({v2=false}) {
         </div>
       )}
 
-      {/* TOP BAR (Responsive) */}
-      <div
-        className={`pointer-events-none relative z-30 ${
-          v2?"pl-16 pr-2 pt-2 lg:pt-6":isMobile ? "pt-2 px-2" : "p-4 pt-6"
-        }`}
-      >
+      {/* Reserve the top-left corner for the shell's Back to Lab button. */}
+      <div className="pointer-events-none relative z-30 pl-16 pr-2 pt-2 lg:pt-6">
         <div
-          className={`pointer-events-auto border border-white/10 bg-white/5 backdrop-blur-md ${
-            v2&&isMobile?"rounded-2xl p-1":isMobile ? "rounded-2xl px-3 py-2" : "rounded-2xl px-4 py-3"
+          className={`pointer-events-auto rounded-2xl border border-white/10 bg-white/5 backdrop-blur-md ${
+            isMobile ? "p-1" : "px-4 py-3"
           }`}
         >
           <div
-            className={`${v2&&isMobile?"flex flex-wrap items-center justify-between gap-1":isMobile ? "flex items-center justify-between gap-2" : "flex flex-col sm:flex-row items-center justify-between gap-3"}`}
+            className={`flex flex-wrap items-center justify-between ${isMobile ? "gap-1" : "gap-3"}`}
           >
             {/* Left controls */}
             <PlaybackControls
@@ -1559,7 +1572,7 @@ export default function SolarSystemSimulator({v2=false}) {
                   ? "Stop"
                   : "Stop Tour"
                 : isMobile
-                  ? v2?"🎬":"🎬 Tour"
+                  ? "🎬"
                   : "🎬 Start Cinematic Tour"}
             </button>}
 

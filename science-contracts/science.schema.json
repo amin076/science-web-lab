@@ -1,0 +1,676 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][A-Za-z0-9]*$"
+    },
+    "text": {
+      "type": "string",
+      "pattern": "\\S",
+      "minLength": 1
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"
+    },
+    "input": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "$ref": "#/definitions/text"
+        },
+        "kind": {
+          "enum": [
+            "integer",
+            "number"
+          ]
+        },
+        "unit": {
+          "$ref": "#/definitions/text"
+        },
+        "internalUnit": {
+          "$ref": "#/definitions/text"
+        },
+        "scaleToInternal": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "offsetToInternal": {
+          "type": "number"
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "initial": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "label",
+        "kind",
+        "unit",
+        "internalUnit",
+        "scaleToInternal",
+        "offsetToInternal",
+        "min",
+        "max",
+        "initial"
+      ],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "meaning": {
+          "$ref": "#/definitions/text"
+        },
+        "unit": {
+          "$ref": "#/definitions/text"
+        },
+        "digits": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 15
+        },
+        "absTol": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "meaning",
+        "unit",
+        "digits",
+        "absTol"
+      ],
+      "additionalProperties": false
+    },
+    "camera": {
+      "type": "object",
+      "properties": {
+        "frame": {
+          "$ref": "#/definitions/text"
+        },
+        "target": {
+          "$ref": "#/definitions/text"
+        },
+        "fovDeg": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 180
+        },
+        "near": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "far": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "occlusion": {
+          "$ref": "#/definitions/text"
+        },
+        "follow": {
+          "$ref": "#/definitions/text"
+        },
+        "transition": {
+          "$ref": "#/definitions/text"
+        }
+      },
+      "required": [
+        "frame",
+        "target",
+        "fovDeg",
+        "near",
+        "far",
+        "occlusion",
+        "follow",
+        "transition"
+      ],
+      "additionalProperties": false
+    },
+    "case": {
+      "type": "object",
+      "properties": {
+        "patch": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          },
+          "propertyNames": {
+            "$ref": "#/definitions/name"
+          }
+        },
+        "atStep": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expect": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/definitions/name"
+          },
+          "additionalProperties": {
+            "type": "number"
+          }
+        }
+      },
+      "required": [
+        "patch",
+        "atStep",
+        "expect"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "type": "object",
+  "properties": {
+    "contractVersion": {
+      "const": "esbiko.science.v1"
+    },
+    "status": {
+      "const": "proposal"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*$"
+    },
+    "modelVersion": {
+      "$ref": "#/definitions/version"
+    },
+    "subject": {
+      "$ref": "#/definitions/text"
+    },
+    "levels": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "school",
+          "university"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "prerequisites": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/text"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "question": {
+      "$ref": "#/definitions/text"
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://[^/\\s]+/[^\\s]+$"
+          },
+          "section": {
+            "$ref": "#/definitions/text"
+          }
+        },
+        "required": [
+          "url",
+          "section"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/definitions/text"
+          },
+          "license": {
+            "$ref": "#/definitions/text"
+          }
+        },
+        "required": [
+          "kind",
+          "license"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "model": {
+      "type": "object",
+      "properties": {
+        "assumptions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/text"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "domain": {
+          "$ref": "#/definitions/text"
+        },
+        "method": {
+          "$ref": "#/definitions/text"
+        },
+        "errors": {
+          "$ref": "#/definitions/text"
+        },
+        "coordinates": {
+          "$ref": "#/definitions/text"
+        },
+        "inputs": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/definitions/name"
+          },
+          "additionalProperties": {
+            "$ref": "#/definitions/input"
+          }
+        },
+        "outputs": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/definitions/name"
+          },
+          "additionalProperties": {
+            "$ref": "#/definitions/output"
+          }
+        },
+        "invalid": {
+          "const": "reject-atomic"
+        }
+      },
+      "required": [
+        "assumptions",
+        "domain",
+        "method",
+        "errors",
+        "coordinates",
+        "inputs",
+        "outputs",
+        "invalid"
+      ],
+      "additionalProperties": false
+    },
+    "time": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "physical",
+            "static"
+          ]
+        },
+        "stepSeconds": {
+          "anyOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "presentation": {
+          "$ref": "#/definitions/text"
+        },
+        "wall": {
+          "const": "diagnostics-only"
+        },
+        "onConfigure": {
+          "enum": [
+            "pause-and-restart",
+            "recompute"
+          ]
+        },
+        "reset": {
+          "$ref": "#/definitions/text"
+        }
+      },
+      "required": [
+        "kind",
+        "stepSeconds",
+        "presentation",
+        "wall",
+        "onConfigure",
+        "reset"
+      ],
+      "additionalProperties": false
+    },
+    "view": {
+      "type": "object",
+      "properties": {
+        "dim": {
+          "enum": [
+            "2D",
+            "3D"
+          ]
+        },
+        "scale": {
+          "$ref": "#/definitions/text"
+        },
+        "picking": {
+          "$ref": "#/definitions/text"
+        },
+        "camera": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/camera"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fallback": {
+          "$ref": "#/definitions/text"
+        },
+        "chart": {
+          "$ref": "#/definitions/text"
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/text"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "dim",
+        "scale",
+        "picking",
+        "camera",
+        "fallback",
+        "chart",
+        "actions"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "raw": {
+          "const": "json"
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "id",
+              "modelVersion",
+              "contractVersion",
+              "runId",
+              "revision",
+              "step",
+              "tSec",
+              "parameters",
+              "units",
+              "values"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "raw",
+        "keys"
+      ],
+      "additionalProperties": false
+    },
+    "lesson": {
+      "type": "object",
+      "properties": {
+        "predict": {
+          "$ref": "#/definitions/text"
+        },
+        "change": {
+          "$ref": "#/definitions/text"
+        },
+        "observe": {
+          "$ref": "#/definitions/text"
+        },
+        "explain": {
+          "$ref": "#/definitions/text"
+        },
+        "transfer": {
+          "$ref": "#/definitions/text"
+        },
+        "hints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/text"
+          },
+          "minItems": 2,
+          "uniqueItems": true
+        },
+        "school": {
+          "$ref": "#/definitions/text"
+        },
+        "university": {
+          "$ref": "#/definitions/text"
+        }
+      },
+      "required": [
+        "predict",
+        "change",
+        "observe",
+        "explain",
+        "transfer",
+        "hints",
+        "school",
+        "university"
+      ],
+      "additionalProperties": false
+    },
+    "control": {
+      "type": "object",
+      "properties": {
+        "required": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "describe",
+              "configure",
+              "read",
+              "reset",
+              "cancel",
+              "restore",
+              "replay",
+              "export",
+              "play",
+              "pause",
+              "step"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "validation": {
+          "const": "shared"
+        },
+        "restore": {
+          "$ref": "#/definitions/text"
+        },
+        "cancel": {
+          "$ref": "#/definitions/text"
+        }
+      },
+      "required": [
+        "required",
+        "validation",
+        "restore",
+        "cancel"
+      ],
+      "additionalProperties": false
+    },
+    "accessibility": {
+      "type": "object",
+      "properties": {
+        "keyboard": {
+          "$ref": "#/definitions/text"
+        },
+        "nonVisual": {
+          "$ref": "#/definitions/text"
+        },
+        "motion": {
+          "$ref": "#/definitions/text"
+        },
+        "sound": {
+          "$ref": "#/definitions/text"
+        }
+      },
+      "required": [
+        "keyboard",
+        "nonVisual",
+        "motion",
+        "sound"
+      ],
+      "additionalProperties": false
+    },
+    "recovery": {
+      "$ref": "#/definitions/text"
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/case"
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "maxItems": 128
+    }
+  },
+  "required": [
+    "contractVersion",
+    "status",
+    "id",
+    "modelVersion",
+    "subject",
+    "levels",
+    "prerequisites",
+    "question",
+    "sources",
+    "assets",
+    "model",
+    "time",
+    "view",
+    "evidence",
+    "lesson",
+    "control",
+    "accessibility",
+    "recovery",
+    "cases"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "time": {
+            "properties": {
+              "kind": {
+                "const": "physical"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "time": {
+            "properties": {
+              "stepSeconds": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "onConfigure": {
+                "const": "pause-and-restart"
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "time": {
+            "properties": {
+              "stepSeconds": {
+                "const": null
+              },
+              "onConfigure": {
+                "const": "recompute"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "view": {
+            "properties": {
+              "dim": {
+                "const": "3D"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "view": {
+            "properties": {
+              "camera": {
+                "$ref": "#/definitions/camera"
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "view": {
+            "properties": {
+              "camera": {
+                "const": null
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "title": "Esbiko science v1 · model validation profile (offline)"
+}

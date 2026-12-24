@@ -1,6 +1,7 @@
 // src/simulations/subjects/astronomy/space/solar-system/components/orbits/EllipticalOrbitPath.jsx
 import React, { useMemo } from "react";
-import { Line, Text } from "@react-three/drei";
+import { Line } from "@react-three/drei";
+import Text from "@/platform/rendering/LocalLabel.jsx";
 import { getOrbitPosition } from "../../physics/orbitalPhysics";
 
 export default function EllipticalOrbitPath({

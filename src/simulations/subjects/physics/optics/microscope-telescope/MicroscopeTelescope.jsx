@@ -26,6 +26,8 @@ export default function MicroscopeTelescope() {
   const viewport = useRef(null), recorder = useRef(null), drag = useRef(null);
   const snapshot = useMemo(() => sampleInstrument(params), [params]);
   const graph = useMemo(() => focusCurve(params), [params]);
+  const canFocus = snapshot.focusTargetMm !== null;
+  const inScan = params.separation >= graph[0].separation && params.separation <= graph[graph.length - 1].separation;
   const configure = useCallback(patch => {
     const next = configureInstrument(live.current.params, patch);
     const state = sampleInstrument(next);
@@ -70,21 +72,27 @@ export default function MicroscopeTelescope() {
       {numeric('eyepieceFocal', 'Eyepiece focal length · mm', 5, 80, 0.5)}
       {micro && numeric('objectDistance', 'Object distance · mm', 5, 40, 0.05)}
       {numeric('separation', params.mode === 'reflector' ? 'Unfolded optical path · mm' : 'Lens separation · mm', 10, micro ? 400 : 1000, 0.1)}
-      <SimulationButton onClick={() => { try { configure(focusInstrument(live.current.params)); } catch (e) { setError(e.message); } }}>Focus for relaxed eye</SimulationButton>
+      <SimulationButton disabled={!canFocus} onClick={() => { try { configure(focusInstrument(live.current.params)); } catch (e) { setError(e.message); } }}>Focus for relaxed eye</SimulationButton>
       <Typography sx={{ fontSize: 11, color: '#94a3b8' }}>Target path: {mm(snapshot.idealSeparation)}. Change focal lengths to change magnification, then refocus.</Typography>
       {error && <Alert severity="warning">{error}</Alert>}
+      {!canFocus && snapshot.idealSeparation !== null && (
+        <Alert severity="warning">Relaxed-eye focus falls outside the allowed 10–1600 mm path. Change the object distance or objective focal length.</Alert>
+      )}
       {snapshot.intermediateImageKind !== 'real' && <Alert severity="info">For a compound microscope, move the object beyond the objective focal point to form a real intermediate image.</Alert>}
       {!snapshot.paraxialValid && <Alert severity="warning">Large ray angles exceed this paraxial model. Reduce ray-fan radius or use a focused preset.</Alert>}
       {!micro && numeric('fieldAngle', 'Source field angle · degrees', -1, 1, 0.05)}
       {numeric('apertureRadius', 'Sampled ray-fan radius · mm', 0.05, micro ? 1 : 20, 0.05)}
     </Stack></SimulationPanel>
     <SimulationPanel title="Focus & magnification" compact><Stack spacing={1} sx={{ py: 1 }}>
-      <Chip size="small" label={snapshot.focused ? 'Focused at infinity · relaxed eye' : 'Adjust focus · eye accommodation excluded'} color={snapshot.focused ? 'success' : 'default'} />
-      <Typography sx={{ fontSize: 12 }}>Angular magnification: {snapshot.angularMagnification === null ? '— (refocus first)' : `${snapshot.angularMagnification.toFixed(1)}×`}</Typography>
+      <Chip size="small" label={!canFocus ? 'Relaxed-eye focus unavailable' : snapshot.focused ? 'Focused at infinity · relaxed eye' : 'Adjust focus · eye accommodation excluded'} color={canFocus && snapshot.focused ? 'success' : 'default'} />
+      <Typography sx={{ fontSize: 12 }}>Angular magnification: {!canFocus ? '— (unreachable)' : snapshot.angularMagnification === null ? '— (refocus first)' : `${snapshot.angularMagnification.toFixed(1)}×`}</Typography>
       <Typography sx={{ fontSize: 12, color: '#94a3b8' }}>Intermediate image: {mm(snapshot.intermediateImageDistance)} · {snapshot.intermediateImageKind}<br />Final image: {snapshot.finalImageKind === 'infinity' ? '∞' : mm(snapshot.finalImageDistance)} · {snapshot.finalImageKind}<br />Exit angular spread: {(snapshot.exitAngularSpread * 1000).toFixed(3)} mrad</Typography>
       <Typography sx={{ fontSize: 11, color: '#94a3b8' }}>Negative magnification means inverted in the unfolded optical plane. Microscope reference: unaided eye at 250 mm.</Typography>
       <Typography sx={{ fontSize: 12 }}>Focus scan · exit spread vs optical path</Typography>
-      <Box sx={{ height: 150 }}><ResponsiveContainer width="100%" height="100%"><LineChart data={graph} margin={{ right: 10, bottom: 15 }}><XAxis dataKey="separation" type="number" domain={['dataMin','dataMax']} tick={{ fill: '#94a3b8', fontSize: 10 }} label={{ value: 'Optical path (mm)', position: 'bottom', fill: '#94a3b8', fontSize: 10 }} /><YAxis width={42} tick={{ fill: '#94a3b8', fontSize: 10 }} /><Tooltip formatter={v => [+Number(v).toFixed(3), 'Spread (mrad)']} /><ReferenceLine x={params.separation} stroke="#fbbf24" /><Line dataKey="spread" stroke="#22d3ee" dot={false} isAnimationActive={false} /></LineChart></ResponsiveContainer></Box>
+      <Typography sx={{ color: '#94a3b8', fontSize: 11 }}>
+        {inScan ? 'Gold line shows the current optical path.' : 'The current optical path is outside this scan.'}
+      </Typography>
+      <Box sx={{ height: 150 }}><ResponsiveContainer width="100%" height="100%"><LineChart data={graph} margin={{ right: 10, bottom: 15 }}><XAxis dataKey="separation" type="number" domain={['dataMin','dataMax']} tickFormatter={v => +Number(v).toFixed(2)} tick={{ fill: '#94a3b8', fontSize: 10 }} label={{ value: 'Optical path (mm)', position: 'bottom', fill: '#94a3b8', fontSize: 10 }} /><YAxis width={42} tick={{ fill: '#94a3b8', fontSize: 10 }} /><Tooltip labelFormatter={v => Number(v).toFixed(3) + ' mm'} formatter={v => [+Number(v).toFixed(3), 'Spread (mrad)']} />{inScan && <ReferenceLine x={params.separation} stroke="#fbbf24" />}<Line dataKey="spread" stroke="#22d3ee" dot={false} isAnimationActive={false} /></LineChart></ResponsiveContainer></Box>
     </Stack></SimulationPanel>
     <SimulationPanel title="View & camera" compact><Stack sx={{ py: 1 }}>
       <FormControlLabel control={<Switch checked={params.showRays} onChange={(_, showRays) => configure({ showRays })} />} label="Ray paths" />

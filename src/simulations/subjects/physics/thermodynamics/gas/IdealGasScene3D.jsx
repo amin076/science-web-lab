@@ -1,12 +1,8 @@
 import * as THREE from "three";
 import { Canvas, useFrame } from "@react-three/fiber";
-import {
-  OrbitControls,
-  Environment,
-  MeshTransmissionMaterial,
-  ContactShadows,
-  Text,
-} from "@react-three/drei";
+import { OrbitControls, MeshTransmissionMaterial, ContactShadows } from "@react-three/drei";
+import StudioLighting from "@/platform/rendering/StudioLighting.jsx";
+import Text from "@/platform/rendering/LocalLabel.jsx";
 import { useMemo, useRef } from "react";
 
 // --- CONSTANTS ---
@@ -132,7 +128,7 @@ export default function IdealGasScene3D({ volume, temperature, pressure }) {
         castShadow
       />
       <pointLight position={[-10, 10, -10]} intensity={1} color="#3b82f6" />
-      <Environment preset="warehouse" />
+      <StudioLighting />
 
       <OrbitControls
         enablePan={false}

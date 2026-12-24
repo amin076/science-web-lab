@@ -74,7 +74,7 @@ export default function Charts({ data }) {
             <Line
               yAxisId="right"
               dataKey="Omega"
-              name="Precession Ω"
+              name="Estimated Ω"
               stroke="#fbbf24"
               strokeWidth={2}
               dot={false}
@@ -115,7 +115,7 @@ export default function Charts({ data }) {
       </ChartCard>
 
       {/* ---------- Energy ---------- */}
-      <ChartCard title="Energy Exchange (KE & PE)">
+      <ChartCard title="Spin and load energies">
         <ResponsiveContainer width="100%" height={130}>
           <AreaChart data={d}>
             <CartesianGrid stroke="rgba(255,255,255,0.06)" />
@@ -133,7 +133,7 @@ export default function Charts({ data }) {
             <Area
               type="monotone"
               dataKey="KE"
-              name="Kinetic Energy"
+              name="Rotor spin"
               stroke="#34d399"
               fill="rgba(52,211,153,0.15)"
               isAnimationActive={false}
@@ -141,7 +141,7 @@ export default function Charts({ data }) {
             <Area
               type="monotone"
               dataKey="PE"
-              name="Potential Energy"
+              name="Load potential"
               stroke="#f87171"
               fill="rgba(248,113,113,0.15)"
               isAnimationActive={false}

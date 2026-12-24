@@ -2,7 +2,9 @@ import React, { useState, useMemo, useEffect, useRef } from "react";
 import { readEmbeddedMcpParameters } from "@/platform/agent";
 import { createSafeToolExecutor, registerWebMcpTools, getDocumentModelContext } from "@/webmcp/registerWebMcpTools.js";
 import { Canvas } from "@react-three/fiber";
-import { OrbitControls, Environment, Grid, Text } from "@react-three/drei";
+import { OrbitControls, Grid } from "@react-three/drei";
+import StudioLighting from "@/platform/rendering/StudioLighting.jsx";
+import Text from "@/platform/rendering/LocalLabel.jsx";
 import * as THREE from "three";
 
 // Import Shared Components
@@ -194,7 +196,7 @@ export default function OpticalSimulator3D() {
 
           <ambientLight intensity={0.5} />
           <pointLight position={[10, 10, 10]} intensity={1} castShadow />
-          <Environment preset="city" />
+          <StudioLighting />
 
           <group position={[0, 0, 0]}>
             <Grid

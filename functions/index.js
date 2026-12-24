@@ -167,6 +167,7 @@ exports.setUserDisabled = onCall(async (request) => {
   return { success: true };
 });
 exports.platformApi = onRequest((req, res) => {
+  res.setHeader("X-Esbiko-Lab-Version", require("./api/data/labStandard.generated.json").revision);
   res.set("Access-Control-Allow-Origin", "*");
   res.set("Access-Control-Allow-Methods", "GET, OPTIONS");
   res.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
@@ -201,6 +202,7 @@ exports.platformApi = onRequest((req, res) => {
       name: "Esbiko Platform API",
       version: "v1",
       status: "healthy",
+      labVersion: require("./api/data/labStandard.generated.json").revision,
       timestamp: new Date().toISOString(),
     });
   }
@@ -275,11 +277,13 @@ exports.platformApi = onRequest((req, res) => {
 
 
 exports.mcp = onRequest(async (req, res) => {
+  res.setHeader("X-Esbiko-Lab-Version", require("./api/data/labStandard.generated.json").revision);
   const {handleMcpRequest} = await import("./mcp/transport.mjs");
   return handleMcpRequest(req, res);
 });
 
 exports.simulationControlApi = onRequest(async (req, res) => {
+  res.setHeader("X-Esbiko-Lab-Version", require("./api/data/labStandard.generated.json").revision);
   const {handleControlHttp} = await import("./control/http.mjs");
   return handleControlHttp(req, res);
 });

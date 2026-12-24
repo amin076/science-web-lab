@@ -5,7 +5,7 @@ export const HUD_DATA = [
     icon: "🌍",
     image: "/textures/earth/diffuse.jpg", // Using existing texture as preview
     description:
-      "The third planet from the Sun and the only astronomical object known to harbor life. Earth formed over 4.5 billion years ago. Its interior remains active, with a solid iron inner core creating a magnetic field that protects the atmosphere.",
+      "Earth is the third planet from the Sun and formed over 4.5 billion years ago. Its inner core is solid. Flowing liquid metal in the outer core drives electric currents that sustain Earth's main magnetic field.",
     stats: [
       { label: "Age", value: "4.54 Ga" },
       { label: "Radius", value: "6,371 km" },

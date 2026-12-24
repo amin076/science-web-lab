@@ -456,3 +456,7 @@ New standalone HTML/JavaScript simulations follow
 
 This pathway is additive; no existing React + Canvas/Three simulation needs to
 be rewritten.
+
+## Lab standard v1
+
+Follow the [lab review checklist](LAB_STANDARD.md) before registering any simulation. Include the activity, reference test, and bound scientific profile.

@@ -1,10 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import SimulationShell from "@/system/SimulationShell";
 import Controls from "./Controls";
 import HUD from "./HUD";
 import { DEFAULT_PARAMS } from "./schema";
 import {
-  clamp,
   MAX_DT,
   PX_PER_METER,
   resizeCanvasToParentDPR,
@@ -12,11 +11,10 @@ import {
 import { useSimLoop } from "./useSimLoop";
 import {
   computeForces,
-  statusFrom,
-  configLabel,
+  stepPulley,
+  measurePulley,
   getGeometry,
   getRopeSystem,
-  configToMA,
 } from "./physics";
 import { renderScene } from "./render";
 import { readEmbeddedMcpParameters } from "@/platform/agent";
@@ -50,120 +48,61 @@ export default function PulleySystemSimulation() {
 
   const simRef = useRef({
     t: 0,
-    y: 4.0,
+    y: 6.0,
     v: 0.0,
     a: 0.0,
     yMin: 1.8,
     yMax: 6.0,
-    ropeOffset: 0,
   });
-
-  const updateBoundsFromCanvas = () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const { cssH } = resizeCanvasToParentDPR(canvas);
-
-    const surfaceYPx = cssH - TABLE_HEIGHT_FROM_BOTTOM;
-
-    // Check Config to determine Hook Offset
-    const p = paramsRef.current;
-    const isFixed = p.config === "fixed";
-
-    // For Fixed: Offset = 0.5m
-    // For Standard Block/Tackle: Offset = radius(0.45) + 0.2 = 0.65m
-    const hookOffsetMeters = isFixed ? 0.5 : 0.65;
-
-    const availableHeightPx =
-      surfaceYPx -
-      BEAM_HEIGHT -
-      hookOffsetMeters * PX_PER_METER -
-      LOAD_BLOCK_HEIGHT;
-    const yMaxMeters = Math.max(2, availableHeightPx / PX_PER_METER);
-
-    const s = simRef.current;
-    s.yMin = 1.8;
-    s.yMax = yMaxMeters;
-
-    if (s.y > s.yMax) {
-      s.y = s.yMax;
-      s.v = 0;
-    }
-  };
-
-  useEffect(() => {
-    updateBoundsFromCanvas();
-    const ro = new ResizeObserver(() => updateBoundsFromCanvas());
-    if (canvasRef.current?.parentElement)
-      ro.observe(canvasRef.current.parentElement);
-    return () => ro.disconnect();
-  }, [params.config]);
 
   const initSim = () => {
     const s = simRef.current;
-    updateBoundsFromCanvas();
     s.t = 0;
     s.v = 0;
     s.a = 0;
     s.y = s.yMax; // Start resting on the table
-    s.ropeOffset = 0;
-    setHud({ t: 0, note: "Reset. Ready." });
+    hudAccRef.current = 0;
+    setHud(measurePulley(s, paramsRef.current));
   };
 
   const step = (dt) => {
-    const s = simRef.current;
-    const p = paramsRef.current;
-    s.t += dt;
-    const forces = computeForces(s, p);
-    s.a = forces.a;
-    s.v += s.a * dt;
-    s.y += s.v * dt;
-
-    if (s.y <= s.yMin) {
-      s.y = s.yMin;
-      if (s.v < 0) s.v = 0;
-    }
-
-    if (s.y >= s.yMax) {
-      s.y = s.yMax;
-      if (s.v > 0) s.v = 0;
-    }
-
-    s.ropeOffset += s.v * forces.MA * dt * PX_PER_METER;
-
-    return {
-      ...forces,
-      t: s.t,
-      y: s.y,
-      v: s.v,
-      a: s.a,
-      status: statusFrom(s, forces),
-      configLabel: configLabel(p.config),
-    };
+    const next = stepPulley(simRef.current, paramsRef.current, dt);
+    simRef.current = next;
+    return { ...next }; // Keep the HUD snapshot independent of later resizes and resets.
   };
 
   const draw = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const { ctx, cssW, cssH } = resizeCanvasToParentDPR(canvas);
-    if (!ctx) return;
+    if (!ctx || !cssW || !cssH) return;
     const p = paramsRef.current;
     const s = simRef.current;
     const forces = computeForces(s, p);
-    const geom = getGeometry(cssW, s.y);
+    // Model travel stays at 1.8–6 m. Fit the view to that travel, never the reverse.
+    const hookOffset = p.config === "fixed" ? 0.5 : 0.65;
+    const floor = BEAM_HEIGHT + (s.yMax + hookOffset) * PX_PER_METER + LOAD_BLOCK_HEIGHT;
+    const scale = Math.min(cssW / 430, cssH / (floor + TABLE_HEIGHT_FROM_BOTTOM));
+    const width = cssW / scale;
+    const height = cssH / scale;
+    const geom = getGeometry(width, s.y, s.yMax);
     const system = getRopeSystem(p, geom);
 
+    ctx.save();
+    ctx.scale(scale, scale);
     renderScene(
       ctx,
-      cssW,
-      cssH,
+      width,
+      height,
       p,
       s,
       forces,
       geom,
       system,
-      s.ropeOffset,
-      TABLE_HEIGHT_FROM_BOTTOM
+      0, // Rope markings start at the first attachment and move with the path.
+      height - floor
     );
+    ctx.restore();
   };
 
   const { resetClock } = useSimLoop({
@@ -188,6 +127,7 @@ export default function PulleySystemSimulation() {
   const onReset = () => {
     setRunning(false);
     resetClock();
+    paramsRef.current = configuredInitialParams;
     setParams(configuredInitialParams);
     initSim();
     draw();
@@ -198,15 +138,24 @@ export default function PulleySystemSimulation() {
     draw();
   }, []);
   useEffect(() => {
-    if (!running) draw();
+    if (!running) {
+      setHud(measurePulley(simRef.current, paramsRef.current));
+      draw();
+    }
   }, [params, running]);
 
   return (
     <SimulationShell
-      title="Block and Tackle"
-      subtitle="Rope and Pulley system"
+      mobileStack
+      title={<span className="hidden xl:inline">Block and Tackle</span>}
+      subtitle={<span className="hidden xl:inline">Rope and Pulley system</span>}
       panelTop={
         <div className="grid grid-cols-2 gap-2">
+          {initialMcp.embeddedMcpApp && (
+            <div className="col-span-2 rounded-lg border border-cyan-400/30 bg-slate-950/80 px-3 py-2 text-xs text-cyan-200">
+              MCP configured · {params.config} · load={params.loadMass}kg · effort={params.effortForce}N
+            </div>
+          )}
           <button
             onClick={onStartStop}
             className={`py-3 rounded-xl font-black ${
@@ -236,11 +185,6 @@ export default function PulleySystemSimulation() {
       }
     >
       <div className="relative w-full h-full">
-        {initialMcp.embeddedMcpApp && (
-          <div className="absolute left-4 top-4 z-20 rounded-lg border border-cyan-400/30 bg-slate-950/80 px-3 py-2 text-xs text-cyan-200">
-            MCP configured · {params.config} · load={params.loadMass}kg · effort={params.effortForce}N
-          </div>
-        )}
         <canvas ref={canvasRef} className="w-full h-full block" />
       </div>
     </SimulationShell>

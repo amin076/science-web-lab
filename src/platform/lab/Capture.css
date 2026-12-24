@@ -1,0 +1,40 @@
+.lab-capture {
+  min-width: 0;
+  color: #edf6fa;
+  background: #101d2c;
+  border: 1px solid #314459;
+  padding: 16px;
+  border-radius: 16px;
+  font: 15px/1.5 system-ui, sans-serif;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.lab-capture h3 { font-weight: 700; font-size: 1.1rem; margin: 0; color: #fff; }
+.lab-capture p { color: #c1d2e6; margin: 8px 0 12px; font-size: .9rem; }
+.lab-capture [role="alert"] { color: #ffc4b9; }
+.lab-capture-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+.lab-capture button, .lab-capture select, .lab-capture a {
+  min-height: 44px;
+  max-width: 100%;
+  background: #20364c;
+  color: #f4fbff;
+  padding: 9px 14px;
+  border: 1px solid #46607c;
+  border-radius: 10px;
+  font: 600 .9rem/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+.lab-capture select { display: block; margin-top: 5px; width: 100%; }
+.lab-capture a { display: inline-flex; align-items: center; color: #8df1df; text-decoration: underline; }
+.lab-capture .lab-capture-stop { background: #8d2339; border-color: #ed748f; }
+.lab-capture :is(button, select):disabled { opacity: .6; cursor: not-allowed; }
+.lab-capture :is(a, button:enabled):hover { border-color: #96f2e2; }
+.lab-capture :focus-visible { outline: 3px solid #73e1db; outline-offset: 3px; }
+.lab-capture video, .lab-capture img {
+  display: block;
+  width: 100%;
+  max-height: 42vh;
+  object-fit: contain;
+  background: #050c15;
+  border-radius: 10px;
+}

@@ -51,13 +51,13 @@ const KeplerControlPanel = ({
   let StatusIcon = CheckCircle;
   let statusColor = "text-emerald-400";
   let statusBg = "bg-emerald-500/10 border-emerald-500/20";
-  let statusMsg = "Orbit is stable.";
+  let statusMsg = "Bound trajectory. A collision is still possible.";
 
   if (status === "ESCAPE") {
     StatusIcon = AlertTriangle;
     statusColor = "text-amber-400";
     statusBg = "bg-amber-500/10 border-amber-500/20";
-    statusMsg = "Object has escaped gravity (Hyperbola).";
+    statusMsg = "Unbound trajectory. The star still exerts gravity.";
   } else if (status === "CRASHED") {
     StatusIcon = Flame;
     statusColor = "text-red-400";
@@ -197,7 +197,7 @@ const KeplerControlPanel = ({
                 className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-500"
               />
               <div className="text-[10px] text-slate-500 mt-1 text-right">
-                Circular speed ~{idealV} model units/time
+                Circular speed ~{idealV} model units/time at ±90°
               </div>
             </div>
 
@@ -239,6 +239,16 @@ const KeplerControlPanel = ({
           </div>
         </div>
 
+        {params.showSweeps && status === "STABLE" && (
+          <div className="rounded-xl border border-violet-400/25 bg-violet-950/30 p-3 text-xs text-violet-100">
+            <p className="font-semibold">Equal-time sectors</p>
+            <p className="mt-1">
+              {telemetry.sweepArea == null
+                ? "Run the model to measure the first swept area."
+                : <>Latest area ≈ {telemetry.sweepArea.toFixed(2)} model units² in {telemetry.sweepDuration.toFixed(4)} model time units.</>}
+            </p>
+          </div>
+        )}
         <div className="bg-slate-800/40 p-3 rounded-xl border border-slate-700/50 flex flex-col h-40">
           <h3 className="flex items-center gap-2 text-slate-400 font-semibold text-xs mb-2">
             <Activity size={14} /> VELOCITY PROFILE

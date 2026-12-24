@@ -5,13 +5,16 @@ import "./index.css";
 import App from "./App.jsx";
 import ThemeModeProvider from "@/context/ThemeContext";
 import { HelmetProvider } from "react-helmet-async";
+import { isPrivateLab } from "./platform/lab/private.js";
 import { initAnalytics } from "./services/analytics";
 import { initClarity } from "./services/clarity";
 
-initAnalytics();
-initClarity();
+if (!isPrivateLab()) {
+  initAnalytics();
+  initClarity();
+}
 
-registerSW({
+if (!isPrivateLab()) registerSW({
   immediate: true,
 });
 

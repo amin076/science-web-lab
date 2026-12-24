@@ -1,5 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import SeesawControlPanel from "./SeesawControlPanel.jsx";
+import {
+  GRAVITY, constrainBeam, measureSeesaw, stepSeesaw, weightPosition,
+  plankCenter, canvasPoint, dragPosition, pointerInCanvas,
+} from "./physics.js";
 import { readEmbeddedMcpParameters } from "@/platform/agent";
 
 // ============================================================================
@@ -18,33 +22,21 @@ const SimulationCanvas = ({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
-    let animationFrameId;
-
-    const render = () => {
-      ctx.clearRect(0, 0, width, height);
-
-      // Draw background gradient
-      const gradient = ctx.createLinearGradient(0, 0, 0, height);
-      gradient.addColorStop(0, "#0f172a"); // Slate 900
-      gradient.addColorStop(1, "#1e1b4b"); // Indigo 950
-      ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, width, height);
-
-      onRender(ctx, { width, height });
-
-      animationFrameId = requestAnimationFrame(render);
-    };
-    render();
-
-    return () => cancelAnimationFrame(animationFrameId);
+    if (!ctx) return;
+    // Physics and edits drive renders. A second animation loop would redraw
+    // stale values and keep requesting frames even while paused.
+    ctx.clearRect(0, 0, width, height);
+    const gradient = ctx.createLinearGradient(0, 0, 0, height);
+    gradient.addColorStop(0, "#0f172a");
+    gradient.addColorStop(1, "#1e1b4b");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, width, height);
+    onRender(ctx, { width, height });
   }, [width, height, onRender]);
 
   const getMousePos = (e) => {
     const rect = canvasRef.current.getBoundingClientRect();
-    return {
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top,
-    };
+    return pointerInCanvas(e, rect, width, height);
   };
 
   return (
@@ -52,9 +44,12 @@ const SimulationCanvas = ({
       ref={canvasRef}
       width={width}
       height={height}
-      className="block w-full h-full cursor-crosshair touch-none"
-      onMouseDown={(e) => onClick(getMousePos(e))}
-      onMouseMove={(e) => onMouseMove(getMousePos(e))}
+      className="absolute inset-0 block w-full h-full object-contain cursor-crosshair touch-none"
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        onClick(getMousePos(e));
+      }}
+      onPointerMove={(e) => onMouseMove(getMousePos(e))}
     />
   );
 };
@@ -63,7 +58,7 @@ const SimulationCanvas = ({
 // --- INTERNAL CONTROL BAR ---
 // ============================================================================
 const ControlsBar = ({ isSimulating, onStart, onPause, onReset }) => (
-  <div className="flex justify-center gap-4 mb-4">
+  <div className="flex flex-wrap justify-center gap-2 md:gap-4 mb-2 md:mb-4">
     {!isSimulating ? (
       <button
         onClick={onStart}
@@ -119,8 +114,6 @@ const SeesawSimulator = () => {
   }
 
   const initialMcp = initialMcpRef.current;
-  const METER_TO_PIXEL = 80;
-  const GRAVITY = 9.8;
   const WORLD_WIDTH = 1000;
   const WORLD_HEIGHT = 600;
   const FLOOR_Y_OFFSET = 50; // Distance from bottom of canvas to "ground"
@@ -137,8 +130,8 @@ const SeesawSimulator = () => {
     plankThickness: 0.2,
   });
 
-  const [allWeights, setAllWeights] = useState([
-    { id: 1, mass: 20, color: "#F87171", placed: true, position: -2 },
+  const [allWeights, setAllWeights] = useState(() => [
+    { id: 1, mass: 20, color: "#F87171", placed: true, position: weightPosition(-2, initialMcp.values) },
     { id: 2, mass: 15, color: "#2DD4BF", placed: true, position: 1 },
     { id: 3, mass: 5, color: "#FBBF24", placed: false, position: 0 },
     { id: 4, mass: 10, color: "#A78BFA", placed: false, position: 0 },
@@ -154,10 +147,13 @@ const SeesawSimulator = () => {
   const [selectedWeight, setSelectedWeight] = useState(null);
   const [draggingWeight, setDraggingWeight] = useState(null);
 
-  const lastTimeRef = useRef(Date.now());
+  const lastTimeRef = useRef(null);
   const requestRef = useRef();
 
-  // Calculate dynamic Pivot Position in Pixels
+  // Keep the rising end and its load on screen, even at extreme settings.
+  const METER_TO_PIXEL = Math.min(80, (WORLD_HEIGHT - FLOOR_Y_OFFSET - 66) /
+    (seesawData.fulcrumHeight + Math.max(seesawData.leftArmLength, seesawData.rightArmLength)));
+
   const fulcrumPosition = {
     x: WORLD_WIDTH / 2,
     y:
@@ -165,115 +161,34 @@ const SeesawSimulator = () => {
   };
 
   // --- PHYSICS ENGINE ---
-  const calculatePhysics = useCallback(() => {
-    let totalTorque = 0;
-    let totalInertia = 0;
-    let leftTorque = 0;
-    let rightTorque = 0;
-
-    const totalLength = seesawData.leftArmLength + seesawData.rightArmLength;
-    totalInertia += (1 / 12) * seesawData.plankMass * Math.pow(totalLength, 2);
-
-    allWeights.forEach((w) => {
-      if (!w.placed) return;
-      const r = Math.abs(w.position);
-      const force = w.mass * GRAVITY;
-      const cosTheta = Math.cos(seesawData.angle);
-
-      const torque = r * force * cosTheta * (w.position < 0 ? 1 : -1);
-
-      totalTorque += torque;
-      totalInertia += w.mass * (r * r);
-
-      const absTorque = r * force * cosTheta;
-      if (w.position < 0) leftTorque += absTorque;
-      else rightTorque += absTorque;
-    });
-
-    let netTorque = totalTorque;
-    netTorque -= damping * seesawData.angularVelocity * 10;
-    if (Math.abs(seesawData.angularVelocity) > 0.001) {
-      netTorque -= friction * 50 * Math.sign(seesawData.angularVelocity);
-    }
-
-    return { netTorque, totalInertia, leftTorque, rightTorque };
-  }, [seesawData, allWeights, damping, friction]);
-
-  // --- UPDATE LOOP ---
-  const update = useCallback(
-    (dt) => {
-      const { netTorque, totalInertia } = calculatePhysics();
-
-      setSeesawData((prev) => {
-        const alpha = totalInertia > 0 ? netTorque / totalInertia : 0;
-        let omega = prev.angularVelocity + alpha * dt;
-        omega *= 0.995;
-
-        let theta = prev.angle + omega * dt;
-
-        // --- GROUND COLLISION MATH ---
-        // The distance from pivot center to ground is prev.fulcrumHeight.
-        // The seesaw has thickness. Collision happens when bottom edge hits ground.
-        // Effective height for collision = fulcrumHeight - (thickness / 2)
-        const hLimit = prev.fulcrumHeight - prev.plankThickness / 2;
-
-        // Max Angle = asin( height / armLength ).
-        // Clamp math.min(1) to avoid NaN if arm is shorter than height (can do 360 loop)
-        const maxThetaRight = Math.asin(
-          Math.min(1, hLimit / prev.rightArmLength)
-        );
-        const maxThetaLeft = Math.asin(
-          Math.min(1, hLimit / prev.leftArmLength)
-        );
-
-        if (theta > maxThetaRight) {
-          theta = maxThetaRight;
-          omega = -omega * 0.2; // Bounce
-        } else if (theta < -maxThetaLeft) {
-          theta = -maxThetaLeft;
-          omega = -omega * 0.2;
-        }
-
-        return {
-          ...prev,
-          angle: theta,
-          angularVelocity: omega,
-          angularAcceleration: alpha,
-        };
-      });
-    },
-    [calculatePhysics]
-  );
+  // Dragging can update the loads every frame. Keep the same clock alive.
+  const inputs = useRef({ allWeights, damping, friction });
+  useEffect(() => {
+    inputs.current = { allWeights, damping, friction };
+  }, [allWeights, damping, friction]);
 
   useEffect(() => {
     if (!isSimulating) return;
-    const loop = () => {
-      const now = Date.now();
-      const dt = Math.min((now - lastTimeRef.current) / 1000, 0.05);
+    const loop = (now) => {
+      const previous = lastTimeRef.current;
       lastTimeRef.current = now;
-      update(dt);
+      if (previous !== null) {
+        const { allWeights, damping, friction } = inputs.current;
+        const dt = Math.min(Math.max((now - previous) / 1000, 0), 0.05);
+        setSeesawData((beam) => stepSeesaw(beam, allWeights, damping, friction, dt));
+      }
       requestRef.current = requestAnimationFrame(loop);
     };
-    lastTimeRef.current = Date.now();
+    lastTimeRef.current = null;
     requestRef.current = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(requestRef.current);
-  }, [isSimulating, update]);
+  }, [isSimulating]);
 
   // --- INTERACTION ---
   const handleMouseMove = useCallback(
     (pos) => {
       if (draggingWeight) {
-        const dx = pos.x - fulcrumPosition.x;
-        const dy = pos.y - fulcrumPosition.y;
-        const cos = Math.cos(seesawData.angle);
-        const sin = Math.sin(seesawData.angle);
-        const localPx = dx * cos + dy * sin;
-
-        let newMeters = localPx / METER_TO_PIXEL;
-        newMeters = Math.max(
-          -seesawData.leftArmLength,
-          Math.min(seesawData.rightArmLength, newMeters)
-        );
+        const newMeters = dragPosition(pos, seesawData, fulcrumPosition, METER_TO_PIXEL);
 
         setAllWeights((prev) =>
           prev.map((w) =>
@@ -282,7 +197,7 @@ const SeesawSimulator = () => {
         );
       }
     },
-    [draggingWeight, seesawData, fulcrumPosition]
+    [draggingWeight, seesawData, fulcrumPosition, METER_TO_PIXEL]
   );
 
   const handleCanvasClick = useCallback(
@@ -295,8 +210,10 @@ const SeesawSimulator = () => {
           fulcrumPosition,
           METER_TO_PIXEL
         );
-        const dist = Math.hypot(pos.x - coords.x, pos.y - coords.y);
-        if (dist < 25) {
+        const half = (30 + w.mass / 2) / 2;
+        const centerX = coords.x - half * Math.sin(seesawData.angle);
+        const centerY = coords.y - half * Math.cos(seesawData.angle);
+        if (Math.hypot(pos.x - centerX, pos.y - centerY) <= Math.SQRT2 * half) {
           setSelectedWeight(w.id);
           setDraggingWeight(w.id);
           return;
@@ -304,13 +221,17 @@ const SeesawSimulator = () => {
       }
       setSelectedWeight(null);
     },
-    [allWeights, seesawData, fulcrumPosition]
+    [allWeights, seesawData, fulcrumPosition, METER_TO_PIXEL]
   );
 
   useEffect(() => {
     const endDrag = () => setDraggingWeight(null);
-    window.addEventListener("mouseup", endDrag);
-    return () => window.removeEventListener("mouseup", endDrag);
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
+    return () => {
+      window.removeEventListener("pointerup", endDrag);
+      window.removeEventListener("pointercancel", endDrag);
+    };
   }, []);
 
   // --- RENDERER ---
@@ -348,7 +269,7 @@ const SeesawSimulator = () => {
       // 3. Draw Seesaw Plank
       ctx.save();
       ctx.translate(fulcrumPosition.x, fulcrumPosition.y);
-      ctx.rotate(seesawData.angle);
+      ctx.rotate(-seesawData.angle);
 
       const leftPx = seesawData.leftArmLength * METER_TO_PIXEL;
       const rightPx = seesawData.rightArmLength * METER_TO_PIXEL;
@@ -373,6 +294,12 @@ const SeesawSimulator = () => {
       ctx.fill();
       ctx.restore();
 
+      if (showVectors) {
+        const cm = canvasPoint(plankCenter(seesawData), seesawData, fulcrumPosition, METER_TO_PIXEL);
+        drawArrow(ctx, cm.x, cm.y, cm.x, cm.y + seesawData.plankMass * 2, "#c4b5fd",
+          `Plank ${(seesawData.plankMass * GRAVITY).toFixed(0)} N`);
+      }
+
       // 4. Draw Weights
       allWeights.forEach((w) => {
         if (!w.placed) return;
@@ -386,7 +313,7 @@ const SeesawSimulator = () => {
 
         ctx.save();
         ctx.translate(coords.x, coords.y);
-        ctx.rotate(seesawData.angle);
+        ctx.rotate(-seesawData.angle);
 
         if (selectedWeight === w.id) {
           ctx.shadowColor = "white";
@@ -409,12 +336,13 @@ const SeesawSimulator = () => {
         ctx.restore();
 
         if (showVectors) {
+          const load = canvasPoint(w.position, seesawData, fulcrumPosition, METER_TO_PIXEL);
           drawArrow(
             ctx,
-            coords.x,
-            coords.y,
-            coords.x,
-            coords.y + w.mass * 2,
+            load.x,
+            load.y,
+            load.x,
+            load.y + w.mass * 2,
             w.color,
             `F=${(w.mass * GRAVITY).toFixed(0)}N`
           );
@@ -422,8 +350,8 @@ const SeesawSimulator = () => {
       });
 
       if (showInfo) {
-        const phys = calculatePhysics();
-        drawStatsPanel(ctx, seesawData, phys, allWeights);
+        const phys = measureSeesaw(seesawData, allWeights, damping, friction);
+        drawStatsPanel(ctx, seesawData, phys);
       }
     },
     [
@@ -432,14 +360,16 @@ const SeesawSimulator = () => {
       selectedWeight,
       showVectors,
       showInfo,
-      calculatePhysics,
+      damping,
+      friction,
       fulcrumPosition,
+      METER_TO_PIXEL,
     ]
   );
 
   return (
-    <div className="flex gap-6 h-full p-6 bg-slate-900 text-white font-sans overflow-hidden">
-      <div className="flex-1 flex flex-col gap-4 relative">
+    <div className="flex gap-6 flex-col md:flex-row h-full p-3 md:p-6 bg-slate-900 text-white font-sans overflow-y-auto md:overflow-hidden">
+      <div className="h-[55dvh] min-h-[360px] shrink-0 md:h-auto md:min-h-0 md:flex-1 min-w-0 flex flex-col gap-2 md:gap-4 relative">
         {initialMcp.embeddedMcpApp && (
           <div className="rounded-lg border border-cyan-400/30 bg-slate-950/80 px-3 py-2 text-xs text-cyan-200">
             MCP configured · h={seesawData.fulcrumHeight}m · L={seesawData.leftArmLength}m · R={seesawData.rightArmLength}m · plank={seesawData.plankMass}kg
@@ -460,7 +390,7 @@ const SeesawSimulator = () => {
           }}
         />
 
-        <div className="flex-1 rounded-2xl overflow-hidden shadow-2xl border border-white/10 bg-black/40 relative">
+        <div className="flex-1 min-h-0 rounded-2xl overflow-hidden shadow-2xl border border-white/10 bg-black/40 relative">
           <SimulationCanvas
             width={WORLD_WIDTH}
             height={WORLD_HEIGHT}
@@ -471,17 +401,23 @@ const SeesawSimulator = () => {
         </div>
       </div>
 
-      <div className="w-96 shrink-0 h-full">
+      <div className="w-full md:w-96 shrink-0 h-[55dvh] md:h-full">
         <SeesawControlPanel
           seesawData={seesawData}
-          updateSeesawProperty={(k, v) =>
-            setSeesawData((p) => ({ ...p, [k]: parseFloat(v) }))
-          }
+          updateSeesawProperty={(k, v) => {
+            const next = { ...seesawData, [k]: parseFloat(v) };
+            setSeesawData(constrainBeam(next));
+            if (k === "leftArmLength" || k === "rightArmLength") {
+              setAllWeights((list) => list.map((w) => ({
+                ...w, position: weightPosition(w.position, next),
+              })));
+            }
+          }}
           weights={allWeights.filter((w) => w.placed)}
           updateWeightPosition={(id, pos) =>
             setAllWeights((p) =>
               p.map((w) =>
-                w.id === id ? { ...w, position: parseFloat(pos) } : w
+                w.id === id ? { ...w, position: weightPosition(parseFloat(pos), seesawData) } : w
               )
             )
           }
@@ -489,7 +425,7 @@ const SeesawSimulator = () => {
           addWeight={(id) =>
             setAllWeights((p) =>
               p.map((w) =>
-                w.id === id ? { ...w, placed: true, position: 1.5 } : w
+                w.id === id ? { ...w, placed: true, position: weightPosition(1.5, seesawData) } : w
               )
             )
           }
@@ -521,15 +457,7 @@ export default SeesawSimulator;
 // ============================================================================
 
 function getWeightCoords(weight, seesaw, fulcrum, scale) {
-  const distPx = weight.position * scale;
-  const thickOffset = (seesaw.plankThickness * scale) / 2;
-  const perpX = Math.sin(seesaw.angle);
-  const perpY = -Math.cos(seesaw.angle);
-
-  return {
-    x: fulcrum.x + distPx * Math.cos(seesaw.angle) + thickOffset * perpX,
-    y: fulcrum.y + distPx * Math.sin(seesaw.angle) + thickOffset * perpY,
-  };
+  return canvasPoint(weight.position, seesaw, fulcrum, scale, seesaw.plankThickness / 2);
 }
 
 function drawArrow(ctx, fromX, fromY, toX, toY, color, label) {
@@ -567,11 +495,11 @@ function drawArrow(ctx, fromX, fromY, toX, toY, color, label) {
   ctx.restore();
 }
 
-function drawStatsPanel(ctx, seesaw, physics, weights) {
+function drawStatsPanel(ctx, seesaw, physics) {
   const x = 20;
   const y = 20;
   const w = 240;
-  const h = 180; // Slightly taller for extra lines if needed
+  const h = 200;
 
   ctx.save();
   ctx.fillStyle = "rgba(15, 23, 42, 0.6)";
@@ -593,7 +521,7 @@ function drawStatsPanel(ctx, seesaw, physics, weights) {
 
   const lines = [
     {
-      label: "Angle",
+      label: "Angle (+ CCW)",
       val: `${(seesaw.angle * (180 / Math.PI)).toFixed(1)}°`,
       color: "#fbbf24",
     },
@@ -615,6 +543,11 @@ function drawStatsPanel(ctx, seesaw, physics, weights) {
     {
       label: "Right Torque",
       val: `${physics.rightTorque.toFixed(1)} N⋅m`,
+      color: "#94a3b8",
+    },
+    {
+      label: "Inertia at pivot",
+      val: `${physics.totalInertia.toFixed(2)} kg·m²`,
       color: "#94a3b8",
     },
     {

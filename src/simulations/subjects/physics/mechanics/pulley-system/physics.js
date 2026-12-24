@@ -1,4 +1,4 @@
-import { clamp, PX_PER_METER } from "./constants";
+import { clamp, PX_PER_METER } from "./constants.js";
 
 export const configToMA = (config) => {
   switch (config) {
@@ -43,21 +43,54 @@ export const computeForces = (state, params) => {
   const F_hold = MA > 0 ? W / (MA * eta) : Infinity;
 
   const damping = Math.max(0, params.damping);
-  const F_net_down = W - F_up - damping * state.v;
-  const a = F_net_down / m;
+  const freeNetDown = W - F_up - damping * state.v;
+  const supported = state.v === 0 && (
+    (state.y >= state.yMax && freeNetDown > 0) ||
+    (state.y <= state.yMin && freeNetDown < 0)
+  );
+  const reactionDown = supported ? -freeNetDown : 0;
+  const netDown = freeNetDown + reactionDown;
+  const a = netDown / m;
 
-  return { MA, T, W, F_up, F_hold, a };
+  return { MA, T, W, F_up, F_hold, reactionDown, netDown, a };
 };
 
+// y, v and a all use positive down. A load can still rise while slowing.
 export const statusFrom = (state, forces) => {
-  if (state.y >= state.yMax - 0.01 && state.v >= 0) return "Landed";
-  const net = forces.W - forces.F_up;
-  if (Math.abs(net) < 1.0 && Math.abs(state.v) < 0.05) return "Holding";
-  if (state.a > 0) return "Lowering";
-  return "Lifting";
+  if (state.v < -1e-10) return "Lifting";
+  if (state.v > 1e-10) return "Lowering";
+  if (state.y >= state.yMax && forces.a >= 0) return "Landed";
+  if (state.y <= state.yMin && forces.a <= 0) return "Upper stop";
+  return Math.abs(forces.a) < 1e-10 ? "Holding" : "At rest";
 };
 
-export const getGeometry = (cssW, movingY) => {
+export function measurePulley(state, params) {
+  const forces = computeForces(state, params);
+  return {
+    ...forces,
+    t: state.t, y: state.y, v: state.v,
+    status: statusFrom(state, forces),
+    configLabel: configLabel(params.config),
+  };
+}
+
+export function stepPulley(state, params, dt) {
+  if (!Number.isFinite(dt) || dt < 0) throw new RangeError("Invalid step duration");
+  // Integrate the linear viscous term analytically during free travel.
+  // Explicit Euler can reverse the velocity spuriously for c dt / m > 1.
+  const { a } = computeForces(state, params);
+  const z = Math.max(0, params.damping) * dt / Math.max(0.0001, params.loadMass);
+  const velocityFactor = z === 0 ? 1 : -Math.expm1(-z) / z;
+  const distanceFactor = z < 1e-5 ? 0.5 - z / 6 + z * z / 24 : (1 - velocityFactor) / z;
+  const freeY = state.y + state.v * dt + a * dt * dt * distanceFactor;
+  const y = clamp(freeY, state.yMin, state.yMax);
+  let v = state.v + a * dt * velocityFactor;
+  if ((y === state.yMin && v < 0) || (y === state.yMax && v > 0)) v = 0;
+  const next = { ...state, t: state.t + dt, y, v };
+  return { ...next, ...measurePulley(next, params) };
+}
+
+export const getGeometry = (cssW, movingY, baseLoadY = 9) => {
   const cx = cssW * 0.5;
   const beamH = 40;
   const xToPx = (xM) => cx + xM * PX_PER_METER;
@@ -65,7 +98,7 @@ export const getGeometry = (cssW, movingY) => {
   const fixedY = 0.5;
   const pulleyR = 0.45;
   const pulleyRPx = pulleyR * PX_PER_METER;
-  return { cx, xToPx, yToPx, fixedY, movingY, pulleyR, pulleyRPx, beamH };
+  return { cx, xToPx, yToPx, fixedY, movingY, baseLoadY, pulleyR, pulleyRPx, beamH };
 };
 
 export const getRopeSystem = (params, geom) => {
@@ -74,7 +107,7 @@ export const getRopeSystem = (params, geom) => {
   const MA = configToMA(params.config);
 
   // Rope extension logic
-  const baseLoadY = 9.0;
+  const baseLoadY = geom.baseLoadY ?? 9;
   const baseEffortY = 2.0;
   const effortY = baseEffortY + (baseLoadY - movingY) * MA;
 

@@ -87,7 +87,7 @@ export const CONTROL_SCHEMA = [
     key: "showForces",
     label: "Show forces",
     type: "toggle",
-    help: "Draw weight and lift arrows.",
+    help: "Draw weight, lift and effort arrows. Lengths are illustrative.",
   },
 ];
 
@@ -99,9 +99,11 @@ export const HUD_SCHEMA = [
   { key: "T", label: "Tension", unit: "N", precision: 1 },
   { key: "W", label: "Weight", unit: "N", precision: 1 },
   { key: "F_up", label: "Lift", unit: "N", precision: 1 },
-  { key: "y", label: "Height", unit: "m", precision: 2 },
-  { key: "v", label: "Velocity", unit: "m/s", precision: 2 },
-  { key: "a", label: "Accel", unit: "m/s²", precision: 2 },
+  { key: "reactionDown", label: "Stop force (down +)", unit: "N", precision: 1 },
+  { key: "netDown", label: "Net force (down +)", unit: "N", precision: 1 },
+  { key: "y", label: "Position (down +)", unit: "m", precision: 2 },
+  { key: "v", label: "Velocity (down +)", unit: "m/s", precision: 2 },
+  { key: "a", label: "Accel. (down +)", unit: "m/s²", precision: 2 },
 ];
 
 export const DEFAULT_CHART_CONFIG = {

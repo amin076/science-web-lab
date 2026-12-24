@@ -36,13 +36,13 @@ const ModernSlider = (props) => (
   />
 );
 
-const ControlGroup = ({ label, value, unit, children }) => (
+const ControlGroup = ({ label, value, unit, digits = 2, children }) => (
   <div className="flex flex-col gap-2">
     <div className="flex justify-between items-end">
       <span className="text-slate-400 text-xs font-medium">{label}</span>
       <span className="text-cyan-400 font-mono text-xs bg-cyan-950/50 px-1.5 py-0.5 rounded border border-cyan-500/20">
         {typeof value === "number"
-          ? value.toFixed(unit === "kg" ? 1 : 2)
+          ? (Number(value.toFixed(digits)) === value ? value.toFixed(digits) : String(value))
           : value}
         {unit}
       </span>
@@ -54,6 +54,7 @@ const ControlGroup = ({ label, value, unit, children }) => (
 const ToggleButton = ({ label, active, onClick, icon: Icon }) => (
   <button
     onClick={onClick}
+    aria-pressed={active}
     className={`flex items-center gap-2 px-3 py-2 rounded text-xs font-medium transition-all w-full
       ${
         active
@@ -114,6 +115,7 @@ export default function Controls({
           <div className="space-y-6">
             <ControlGroup label="Length" value={lengthM} unit="m">
               <ModernSlider
+                aria-label="Length in metres"
                 value={lengthM}
                 min={0.5}
                 max={3.0}
@@ -121,8 +123,9 @@ export default function Controls({
                 onChange={(_, v) => setLengthM(v)}
               />
             </ControlGroup>
-            <ControlGroup label="Mass" value={massKg} unit="kg">
+            <ControlGroup label="Mass" value={massKg} unit="kg" digits={1}>
               <ModernSlider
+                aria-label="Mass in kilograms"
                 value={massKg}
                 min={0.1}
                 max={10.0}
@@ -132,6 +135,7 @@ export default function Controls({
             </ControlGroup>
             <ControlGroup label="Start Angle" value={entryAngle} unit="°">
               <ModernSlider
+                aria-label="Start angle in degrees"
                 value={entryAngle}
                 min={-170}
                 max={170}
@@ -140,8 +144,9 @@ export default function Controls({
                 onChange={(_, v) => setEntryAngle(v)}
               />
             </ControlGroup>
-            <ControlGroup label="Elasticity" value={elasticity} unit="μ">
+            <ControlGroup label="Velocity retained per 1/60 s" value={elasticity} unit="" digits={3}>
               <ModernSlider
+                aria-label="Velocity retained per 1/60 s"
                 value={elasticity}
                 min={0.98}
                 max={1.0}
@@ -179,6 +184,7 @@ export default function Controls({
           <div className="grid grid-cols-2 gap-4">
             <ControlGroup label="Zoom" value={pxPerMeter} unit="">
               <ModernSlider
+                aria-label="Zoom in pixels per metre"
                 value={pxPerMeter}
                 min={100}
                 max={250}
@@ -187,6 +193,7 @@ export default function Controls({
             </ControlGroup>
             <ControlGroup label="Bob" value={bobRadius} unit="">
               <ModernSlider
+                aria-label="Bob radius in pixels"
                 value={bobRadius}
                 min={10}
                 max={50}
@@ -195,6 +202,7 @@ export default function Controls({
             </ControlGroup>
             <ControlGroup label="Trail Length" value={trailLen} unit="">
               <ModernSlider
+                aria-label="Trail length in points"
                 value={trailLen}
                 min={0}
                 max={400}

@@ -1,6 +1,7 @@
 import React, { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Billboard, Text } from "@react-three/drei";
+import { Billboard } from "@react-three/drei";
+import Text from "@/platform/rendering/LocalLabel.jsx";
 import SaturnRings from "./SaturnRings";
 
 export default function ComparisonBody({ body, onSelect,showLabels=true, spinMode="slow" }) {

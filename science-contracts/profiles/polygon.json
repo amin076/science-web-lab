@@ -1,0 +1,198 @@
+{
+  "contractVersion": "esbiko.science.v1",
+  "status": "proposal",
+  "id": "math.geometry.regular-polygons-circle",
+  "modelVersion": "1.0.0",
+  "subject": "هندسه",
+  "levels": [
+    "school",
+    "university"
+  ],
+  "prerequisites": [
+    "شعاع",
+    "مساحت مثلث"
+  ],
+  "question": "با افزایش تعداد ضلع‌ها دو مساحت به چه مقداری نزدیک می‌شوند؟",
+  "sources": [
+    {
+      "url": "https://mathworld.wolfram.com/RegularPolygon.html",
+      "section": "Regular Polygon • area, apothem and circumradius"
+    }
+  ],
+  "assets": [
+    {
+      "kind": "هندسهٔ تولیدشده با محاسبه",
+      "license": "بدون دارایی بیرونی در این نمونه"
+    }
+  ],
+  "model": {
+    "assumptions": [
+      "هندسهٔ اقلیدسی",
+      "چندضلعی محدب منتظم"
+    ],
+    "domain": "از ۳ تا ۱۰۰ ضلع با شعاع مثبت در بازهٔ تعریف‌شده",
+    "method": "تقسیم به مثلث‌های هم‌نهشت و جمع مساحت‌ها با استفاده از سینوس و تانژانت",
+    "errors": "گردکردن مثلثاتی و تفاوت واقعی مساحت چندضلعی با دایره",
+    "coordinates": "مبدأ مرکز دایره، راست و بالا مثبت، یک ضلع افقی در پایین",
+    "inputs": {
+      "sides": {
+        "label": "تعداد ضلع",
+        "kind": "integer",
+        "unit": "1",
+        "internalUnit": "1",
+        "scaleToInternal": 1,
+        "offsetToInternal": 0,
+        "min": 3,
+        "max": 100,
+        "initial": 3
+      },
+      "radius": {
+        "label": "شعاع",
+        "kind": "number",
+        "unit": "u",
+        "internalUnit": "u",
+        "scaleToInternal": 1,
+        "offsetToInternal": 0,
+        "min": 0.1,
+        "max": 10000,
+        "initial": 2
+      }
+    },
+    "outputs": {
+      "inner": {
+        "meaning": "مساحت محاطی",
+        "unit": "u^2",
+        "digits": 5,
+        "absTol": 1e-06
+      },
+      "outer": {
+        "meaning": "مساحت محیطی",
+        "unit": "u^2",
+        "digits": 5,
+        "absTol": 1e-06
+      },
+      "circle": {
+        "meaning": "مساحت دایره",
+        "unit": "u^2",
+        "digits": 5,
+        "absTol": 1e-06
+      }
+    },
+    "invalid": "reject-atomic"
+  },
+  "time": {
+    "kind": "static",
+    "stepSeconds": null,
+    "presentation": "پویانمایی نما اختیاری است و ساعت فیزیکی ندارد",
+    "wall": "diagnostics-only",
+    "onConfigure": "recompute",
+    "reset": "پارامتر پیش‌فرض، شناسهٔ اجرای تازه، تاریخچهٔ خالی و محاسبهٔ مجدد"
+  },
+  "view": {
+    "dim": "2D",
+    "scale": "طول نسبی با برازش هر دو شکل و نمایش خط‌کش واحد قراردادی",
+    "picking": "انتخاب ضلع و تغییر تعداد فقط با گام صحیح",
+    "camera": null,
+    "fallback": "جدول متنی با تمام ورودی‌ها، خروجی‌ها و واحدها",
+    "chart": "مساحت در برابر تعداد ضلع صحیح با خط مرجع دایره",
+    "actions": [
+      "افزودن ضلع",
+      "ثبت مقایسه",
+      "نمایش مثلث راهنما"
+    ]
+  },
+  "evidence": {
+    "raw": "json",
+    "keys": [
+      "id",
+      "modelVersion",
+      "contractVersion",
+      "runId",
+      "revision",
+      "step",
+      "tSec",
+      "parameters",
+      "units",
+      "values"
+    ]
+  },
+  "lesson": {
+    "predict": "کدام مساحت بزرگ‌تر است؟",
+    "change": "از سه به شش و دوازده ضلع برو",
+    "observe": "فاصلهٔ دو مساحت از مساحت دایره را ثبت کن",
+    "explain": "مثلث‌ها هرچه باریک‌تر شوند اختلاف دو تقریب کمتر می‌شود",
+    "transfer": "برای شعاع دو برابر نسبت مساحت‌ها را پیش‌بینی کن",
+    "hints": [
+      "مربع را بررسی کن",
+      "قاعده و ارتفاع یک مثلث را بنویس"
+    ],
+    "school": "محصور کردن مساحت دایره میان دو چندضلعی",
+    "university": "مقایسهٔ خطاهای نسبی و نرخ کاهش برحسب تعداد ضلع"
+  },
+  "control": {
+    "required": [
+      "describe",
+      "configure",
+      "read",
+      "reset",
+      "cancel",
+      "restore",
+      "replay",
+      "export"
+    ],
+    "validation": "shared",
+    "restore": "همان نسخه، وضعیت عددی و تنظیمات اعتبارسنجی‌شده، شاخهٔ تازه، توقف نمایش و بازخوانی",
+    "cancel": "لغو محاسبهٔ در جریان و حفظ آخرین بازبینی تأییدشده"
+  },
+  "accessibility": {
+    "keyboard": "ترتیب تمرکز مطابق فرم، ورودی عددی هم‌ارز کشیدن، کلیدهای جهت و بازنشانی قابل دسترس",
+    "nonVisual": "جدول تعداد ضلع و سه مساحت",
+    "motion": "توقف گذار خودکار، نمایش وضعیت نهایی و جدول",
+    "sound": "مسیر کامل بی‌صدا"
+  },
+  "recovery": "بازسازی نما از آخرین تصویر معتبر مدل، حفظ دادهٔ خام و ارائهٔ جایگزین در شکست دوم",
+  "cases": [
+    {
+      "patch": {
+        "sides": 4
+      },
+      "atStep": null,
+      "expect": {
+        "inner": 8,
+        "outer": 16,
+        "circle": 12.566370614359172
+      }
+    },
+    {
+      "patch": {
+        "sides": 4,
+        "radius": 4
+      },
+      "atStep": null,
+      "expect": {
+        "inner": 32,
+        "outer": 64
+      }
+    },
+    {
+      "patch": {},
+      "atStep": null,
+      "expect": {
+        "inner": 5.196152422706632,
+        "outer": 20.784609690826528
+      }
+    },
+    {
+      "patch": {
+        "sides": 100,
+        "radius": 10000
+      },
+      "atStep": null,
+      "expect": {
+        "inner": 313952597.64656687,
+        "outer": 314262660.4335115,
+        "circle": 314159265.3589793
+      }
+    }
+  ]
+}

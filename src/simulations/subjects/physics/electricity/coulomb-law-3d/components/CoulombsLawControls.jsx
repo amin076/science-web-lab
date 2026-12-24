@@ -1,4 +1,5 @@
 // src/components/features/electricity/CoulombsLawControls.jsx
+import { coulombSnapshotCsv } from "../../_shared/measureCoulomb.js";
 import React, { useState } from "react";
 import BaseControlPanel, {
   SingleSlider,
@@ -181,6 +182,7 @@ const CoulombsLawControls = ({
             Live Data
           </h4>
           <div className="space-y-2 text-sm">
+            <p>Point charges. Arrow lengths are illustrative. Motion uses scaled units.</p>
             <div className="flex justify-between">
               <span className="text-white/70">Distance:</span>
               <span className="font-bold text-[#FFB74D]">
@@ -189,15 +191,16 @@ const CoulombsLawControls = ({
             </div>
             <div className="flex justify-between">
               <span className="text-white/70">Force:</span>
-              <span className="font-bold text-white">
-                {force?.magnitude.toFixed(3)} × 10⁹ N
+              <span data-testid="coulomb-force" className="font-bold text-white">
+                {force?.valid ? force.newtons.toExponential(4) + " N" : "Undefined (separate charges)"}
               </span>
             </div>
             <div className="flex justify-between">
               <span className="text-white/70">Type:</span>
               <span
+                data-testid="coulomb-direction"
                 className={`font-bold ${
-                  force?.direction === "attractive"
+                  !force?.valid || force.newtons === 0 ? "text-slate-300" : force.direction === "attractive"
                     ? "text-[#4ECDC4]"
                     : "text-[#FF6B6B]"
                 }`}
@@ -205,6 +208,16 @@ const CoulombsLawControls = ({
                 {force?.direction?.toUpperCase()}
               </span>
             </div>
+            <a
+              data-testid="coulomb-snapshot"
+              download="coulomb-observation.csv"
+              className="inline-block text-cyan-200 underline"
+              href={"data:text/csv;charset=utf-8," + encodeURIComponent(
+                coulombSnapshotCsv({ q1, q2, pos1, pos2, k, distance, force })
+              )}
+            >
+              Save current reading (CSV)
+            </a>
           </div>
         </div>
       </BaseControlPanel>

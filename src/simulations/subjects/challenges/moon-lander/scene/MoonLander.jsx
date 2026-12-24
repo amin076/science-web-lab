@@ -1,5 +1,5 @@
 import { useFrame } from "@react-three/fiber";
-import { useGLTF } from "@react-three/drei";
+import { useLocalGLTF as useGLTF } from "@/platform/rendering/useLocalGLTF.js";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { getFlightMetrics, landerScenePosition } from "./sceneMath";

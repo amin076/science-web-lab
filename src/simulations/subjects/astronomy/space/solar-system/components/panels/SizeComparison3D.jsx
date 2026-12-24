@@ -1,7 +1,8 @@
 // src/simulations/subjects/astronomy/space/solar-system/components/panels/SizeComparison3D.jsx
 import React, { Suspense, useMemo, useRef, useEffect, useState } from "react";
 import { Canvas, useLoader, useFrame } from "@react-three/fiber";
-import { OrbitControls, Text, Billboard, Stars, Line } from "@react-three/drei";
+import { OrbitControls, Billboard, Stars, Line } from "@react-three/drei";
+import Text from "@/platform/rendering/LocalLabel.jsx";
 import { TextureLoader, DoubleSide, AdditiveBlending, BackSide } from "three";
 
 // ---------------------------------------------------------

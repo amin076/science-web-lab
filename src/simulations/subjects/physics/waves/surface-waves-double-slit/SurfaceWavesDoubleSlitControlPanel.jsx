@@ -75,6 +75,7 @@ const CustomSlider = ({
     <div className="relative flex h-4 items-center">
       <input
         type="range"
+        aria-label={label}
         min={min}
         max={max}
         step={step}
@@ -227,6 +228,7 @@ export default function SurfaceWavesControlPanel(props) {
           />
           <CustomSlider
             label="Wave Speed"
+            unit=" cells/s"
             value={props.waveSpeed}
             min={1}
             max={20}
@@ -293,21 +295,25 @@ export default function SurfaceWavesControlPanel(props) {
               />
               <div className="my-3 h-px w-full bg-gradient-to-r from-transparent via-white/10 to-transparent" />
               <CustomSlider
-                label="Slit Separation"
+                label="Centre offset (cells)"
                 value={props.slitGap}
                 min={10}
                 max={100}
-                step={2}
+                step={1}
                 onChange={(e) => props.setSlitGap(parseFloat(e.target.value))}
               />
               <CustomSlider
-                label="Slit Width"
+                label="Half-width (cells)"
                 value={props.slitWidth}
                 min={2}
-                max={40}
+                max={Math.min(40, props.slits.maxRadius)}
                 step={1}
                 onChange={(e) => props.setSlitWidth(parseFloat(e.target.value))}
               />
+              <p role="status" className="text-xs text-cyan-200">
+                Centre spacing: {props.slits.separationCells} cells · Each opening: {props.slits.widthCells} cells.
+                {props.adjusted && " Width adjusted to keep two separate openings inside the wall."}
+              </p>
             </div>
           </div>
         </GlassSection>

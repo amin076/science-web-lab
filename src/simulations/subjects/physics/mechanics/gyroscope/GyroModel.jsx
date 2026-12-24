@@ -1,14 +1,14 @@
 // src/simulations/subjects/physics/mechanics/gyroscope/GyroModel.jsx
 import React, { useMemo } from "react";
-import { useFrame } from "@react-three/fiber";
 import { Trail, Html, ContactShadows } from "@react-three/drei";
 import * as THREE from "three";
 
 export default function GyroModel({ 
   outerRef, 
   innerRef, 
-  rotorRef, 
-  params 
+  rotorRef,
+  resetId,
+  params
 }) {
   // --- DIMENSIONS ---
   const R_rotor = params.diskRadius;        
@@ -97,7 +97,7 @@ export default function GyroModel({
                     {/* --- PRECESSION TRAIL --- */}
                     {/* Fixed: Moved outside Rotor. Width reduced. Length capped. */}
                     {params.showTrail && (
-                         <group position={[0, 0, R_inner + 0.2]}> 
+                         <group key={resetId} position={[params.rodLength, 0, 0]}>
                             <Trail 
                                 width={0.1}        // Much thinner line
                                 length={80}        // Shorter history (approx 2-3 circles depending on speed)
@@ -113,6 +113,28 @@ export default function GyroModel({
                          </group>
                     )}
                     
+                    {/* Point load on the positive shaft. Both arrows are in
+                        the non-spinning frame: L along +X and torque along
+                        -Z (shaft cross gravity). Tilt about Z leaves -Z fixed. */}
+                    <mesh position={[params.rodLength / 2, 0, 0]} rotation={[0, 0, Math.PI / 2]} material={materials.silver}>
+                      <cylinderGeometry args={[0.006, 0.006, params.rodLength, 12]} />
+                    </mesh>
+                    <mesh position={[params.rodLength, 0, 0]} material={materials.brass}>
+                      <sphereGeometry args={[0.025, 20, 14]} />
+                    </mesh>
+                    {params.showVectors && (
+                      <>
+                        {params.spinSpeed > 0 && (
+                          <group rotation={[0, 0, -Math.PI / 2]}>
+                            <VectorArrow color="#3b82f6" length={0.55} label="L" />
+                          </group>
+                        )}
+                        <group rotation={[-Math.PI / 2, 0, 0]}>
+                          <VectorArrow color="#ef4444" length={0.4} label="τ" />
+                        </group>
+                      </>
+                    )}
+
                     {/* --- ROTOR GROUP (Spin) --- */}
                     <group ref={rotorRef}>
                        {/* Axle */}
@@ -157,38 +179,6 @@ export default function GyroModel({
         </group> {/* End Frame Ring */}
       </group> {/* End Base */}
 
-      {params.showVectors && <LiveVectors targetRef={rotorRef} />}
-    </group>
-  );
-}
-
-// Vector Visualization
-// Fixed: Lengths drastically reduced to match model scale
-function LiveVectors({ targetRef }) {
-  const LRef = React.useRef();
-  
-  useFrame(() => {
-    if (!targetRef.current || !LRef.current) return;
-    
-    const worldPos = new THREE.Vector3();
-    const worldQuat = new THREE.Quaternion();
-    targetRef.current.getWorldPosition(worldPos);
-    targetRef.current.getWorldQuaternion(worldQuat);
-
-    LRef.current.position.copy(worldPos);
-    LRef.current.quaternion.copy(worldQuat);
-    LRef.current.rotateZ(-Math.PI / 2);
-  });
-
-  return (
-    <group ref={LRef}>
-        {/* Scaled down L vector */}
-        <VectorArrow color="#3b82f6" length={0.55} label="L" />
-        
-        {/* Scaled down Torque vector */}
-        <group rotation={[0, 0, -Math.PI/2]}>
-            <VectorArrow color="#ef4444" length={0.4} label="τ" />
-        </group>
     </group>
   );
 }

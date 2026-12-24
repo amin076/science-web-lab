@@ -1,4 +1,4 @@
-import { clamp, GRID_STEP } from "./constants";
+import { clamp, GRID_STEP } from "./constants.js";
 
 export const drawBeam = (ctx, w) => {
   const beamHeight = 40;
@@ -197,7 +197,7 @@ export const drawRealLoad = (ctx, x, y, mass) => {
   ctx.restore();
 };
 
-export const drawArrow = (ctx, x1, y1, x2, y2, color, w = 3, label = "") => {
+export const drawArrow = (ctx, x1, y1, x2, y2, color, w = 3, label = "", left = false) => {
   const dx = x2 - x1;
   const dy = y2 - y1;
   const len = Math.hypot(dx, dy) || 1;
@@ -224,8 +224,8 @@ export const drawArrow = (ctx, x1, y1, x2, y2, color, w = 3, label = "") => {
   if (label) {
     ctx.font = "bold 16px ui-monospace, monospace";
     ctx.fillStyle = color;
-    ctx.textAlign = "left";
-    ctx.fillText(label, x2 + 10, y2);
+    ctx.textAlign = left ? "right" : "left";
+    ctx.fillText(label, x2 + (left ? -10 : 10), y2);
   }
 };
 
@@ -233,7 +233,8 @@ export const drawForceArrow = (ctx, x, y, len, color, label) => {
   if (Math.abs(len) < 1) return;
   const dir = Math.sign(len);
   const vLen = clamp(Math.abs(len) * 0.4, 40, 120) * dir;
-  drawArrow(ctx, x, y, x, y + vLen, color, 4, label);
+  // Load forces read to the left, leaving the free-end tension on the right.
+  drawArrow(ctx, x, y, x, Math.max(22, y + vLen), color, 4, label, true);
 };
 
 export const renderScene = (
@@ -330,9 +331,15 @@ export const renderScene = (
 
   const ex = geometry.xToPx(system.effort.x);
   const ey = geometry.yToPx(system.effort.y);
-  drawArrow(ctx, ex, ey - 60, ex, ey, "#fbbf24", 4, `${forces.T.toFixed(0)} N`);
 
   if (params.showForces) {
+    // The free end can travel several screen heights. Keep the effort
+    // visible on the final strand without changing the rope geometry.
+    if (forces.T > 0) {
+      const arrowY = Math.min(ey, height - 24);
+      drawArrow(ctx, ex, arrowY - 60, ex, arrowY, "#fbbf24", 4,
+        `T=${forces.T.toFixed(1)} N${arrowY < ey ? " ↓" : ""}`);
+    }
     drawForceArrow(
       ctx,
       hx,
